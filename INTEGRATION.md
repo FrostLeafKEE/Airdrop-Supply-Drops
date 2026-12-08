@@ -106,7 +106,7 @@ The global default remains `["minecraft:overworld"]`. IDs and tags can be mixed 
 
 ## Aircraft route (1.0.6+)
 
-The aircraft's visible route starts **600 blocks before** the landing point and ends **400 blocks after** it, at a height of 60 blocks above that point. Heading remains random. Flight speed stays at one block per tick (20 blocks per second at 20 TPS): flares release at 24, 26, and 28 seconds; cargo releases at 30 seconds; the aircraft departs at 50 seconds.
+The aircraft's visible route starts **600 blocks before** the landing point and ends **400 blocks after** it. The flight and cargo release height is 60 blocks above the landing point by default. Set `aircraft_height` in the server configuration to change it for new deliveries. The server lowers the flight if needed to leave room under the dimension's build ceiling and skips landing sites with less than 16 blocks of usable flight height. The aircraft flies at a constant altitude and does not follow the terrain along the route. Heading remains random. Flight speed stays at one block per tick (20 blocks per second at 20 TPS): flares release at 24, 26, and 28 seconds; cargo releases at 30 seconds; the aircraft departs at 50 seconds.
 
 These offsets are relative to the landing point, not the selected player's location. With the default 64–150-block landing radius and a stationary player, the horizontal distance is about 450–750 blocks at appearance and 250–550 blocks at departure. Client visibility depends on entity tracking and streamed flight chunks. Engine sound follows the visible aircraft and fades to silence beyond 384 blocks; visibility and audibility remain limited by the client's tracking/view settings.
 
@@ -117,6 +117,8 @@ Event and aircraft NBT from older builds translate their elapsed flight age duri
 ## Server configuration and type settings
 
 Configuration is at `<world>/serverconfig/airdrop_supply_drops-server.toml`. Put a copy in `defaultconfigs/airdrop_supply_drops-server.toml` to supply defaults for new worlds.
+
+Set `aircraft_height = 120` at the top level of the server TOML for a flight 120 blocks above the landing point where there is enough room. The setting accepts integers from 16 to 512 and defaults to 60. Each delivery keeps its original altitude across config changes and world restarts.
 
 | Global setting | Default | Meaning |
 | --- | --- | --- |
@@ -157,7 +159,7 @@ The following global defaults can also be overridden in a type's `settings`:
 
 A narrow distance range or low view distance can prevent finding a landing point. Candidate chunks must already be loaded. If fluid landing is disabled and changed terrain causes contact with fluid during descent, the event and cargo are deleted.
 
-Distance is measured horizontally from the selected player's position at event creation. The landing point stays fixed if the player moves. At tick 600 the aircraft releases cargo 60 blocks above that point; release does not depend on its current distance from the player.
+Distance is measured horizontally from the selected player's position at event creation. The landing point stays fixed if the player moves. At tick 600 the aircraft releases cargo as it crosses the landing point at the event's saved flight altitude.
 
 Crates have a fixed 27-slot inventory. Players can only take items out. Automated insertion/extraction is disabled. Crates and remaining contents persist indefinitely; mining drops four oak planks plus remaining supplies, with the same plank count for hand mining, normal tools, Silk Touch and Fortune. Pick-block returns no crate item. Smoke stops after 6000 game ticks from landing, or earlier when emptied. Its absolute deadline is saved and is not reset by chunk loading or a new singleplayer session. Color and airborne emission remain server settings; the five-minute landed duration is fixed.
 

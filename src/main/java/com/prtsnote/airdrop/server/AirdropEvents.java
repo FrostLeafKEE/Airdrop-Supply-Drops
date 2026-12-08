@@ -13,6 +13,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -34,11 +35,13 @@ public final class AirdropEvents extends SavedData {
     public static final int FLARE_INTERVAL = 40;
     public static final int FLIGHT_PATH_VERSION = 2;
     public static final int LEGACY_FLIGHT_AGE_OFFSET = RELEASE_TICK - 240;
+    static final int CRATE_HEADROOM = 4;
     public enum Stage { FLYING, FALLING, LANDED }
     public static final class Event {
         public UUID id, planeId;
         public ResourceLocation dimension;
         public BlockPos ground;
+        public int flightY;
         public long started, deadline;
         public int flares;
         public float heading;
@@ -115,17 +118,26 @@ public final class AirdropEvents extends SavedData {
         if (level != null) releaseFlightTicket(level, event.id);
     }
 
+    static int flightHeight(ServerLevel level, BlockPos ground) {
+        int availableHeight = level.getMaxBuildHeight() - ground.getY() - CRATE_HEADROOM - 1;
+        return Math.min(AirdropConfig.AIRCRAFT_HEIGHT.get(), availableHeight);
+    }
+
     public UUID begin(ServerLevel level, BlockPos ground, AirdropTypes.Type type) {
         if (hasFlightInProgress(level.getServer())) return null;
+        int height = flightHeight(level, ground);
+        if (height < AirdropConfig.MIN_AIRCRAFT_HEIGHT) return null;
         FallingAirdrop drop = ModEntities.FALLING_AIRDROP.get().create(level);
         if (drop == null) return null;
-        drop.setPos(ground.getX() + 0.5, ground.getY() + 60, ground.getZ() + 0.5);
+        int flightY = ground.getY() + height;
+        drop.setPos(ground.getX() + 0.5, flightY, ground.getZ() + 0.5);
         if (!drop.prepare(type)) return null;
         Event event = new Event();
         event.id = UUID.randomUUID();
         event.planeId = UUID.randomUUID();
         event.dimension = level.dimension().location();
         event.ground = ground.immutable();
+        event.flightY = flightY;
         event.started = now(level.getServer());
         event.deadline = event.started + 12000;
         event.heading = level.random.nextFloat() * 360;
@@ -154,7 +166,7 @@ public final class AirdropEvents extends SavedData {
         AirdropPlane plane = ModEntities.PLANE.get().create(level);
         if (plane == null) return;
         plane.setUUID(event.planeId);
-        plane.configure(event.id, event.ground, event.heading, (int) (now(level.getServer()) - event.started));
+        plane.configure(event.id, event.ground, event.flightY, event.heading, (int) (now(level.getServer()) - event.started));
         // The initial point can be outside the selected player's loaded area. Only the
         // current aircraft region is kept active, never the complete 1000-block route.
         level.getChunk(plane.blockPosition().getX() >> 4, plane.blockPosition().getZ() >> 4);
@@ -334,6 +346,8 @@ public final class AirdropEvents extends SavedData {
                 event.id = item.getUUID("id"); event.planeId = item.getUUID("plane_id");
                 event.dimension = ResourceLocation.parse(item.getString("dimension"));
                 event.ground = BlockPos.of(item.getLong("ground"));
+                event.flightY = item.contains("flight_y", Tag.TAG_INT)
+                        ? item.getInt("flight_y") : event.ground.getY() + AirdropConfig.DEFAULT_AIRCRAFT_HEIGHT;
                 event.started = item.getLong("started"); event.deadline = item.getLong("deadline");
                 event.stage = Stage.valueOf(item.getString("stage"));
                 // Translate old elapsed ages without moving an aircraft or replaying its cargo.
@@ -359,6 +373,7 @@ public final class AirdropEvents extends SavedData {
             CompoundTag item = new CompoundTag();
             item.putUUID("id", event.id); item.putUUID("plane_id", event.planeId);
             item.putString("dimension", event.dimension.toString()); item.putLong("ground", event.ground.asLong());
+            item.putInt("flight_y", event.flightY);
             item.putLong("started", event.started); item.putLong("deadline", event.deadline);
             item.putString("stage", event.stage.name()); item.putInt("flares", event.flares);
             item.putFloat("heading", event.heading); item.put("cargo", event.cargo.copy());

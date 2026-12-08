@@ -172,13 +172,16 @@ public final class AirdropServer {
             double dx = column.getX() + 0.5 - player.getX(), dz = column.getZ() + 0.5 - player.getZ();
             if (dx * dx + dz * dz < min * min || dx * dx + dz * dz > max * max || !level.hasChunkAt(column)) continue;
             BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            int height = AirdropEvents.flightHeight(level, ground);
+            if (height < AirdropConfig.MIN_AIRCRAFT_HEIGHT) continue;
             if (!settings.allowLiquidLanding() && !level.getFluidState(ground.below()).isEmpty()) continue;
             if (!level.getWorldBorder().isWithinBounds(ground)
                     || (level.getFluidState(ground.below()).isEmpty()
-                    && !level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP))
-                    || ground.getY() + 64 >= level.getMaxBuildHeight()) continue;
+                    && !level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP))) continue;
             boolean clear = true;
-            for (int y = 0; y < 64; y++) if (!level.getBlockState(ground.above(y)).isAir()) { clear = false; break; }
+            for (int y = 0; y < height + AirdropEvents.CRATE_HEADROOM; y++) {
+                if (!level.getBlockState(ground.above(y)).isAir()) { clear = false; break; }
+            }
             if (clear) return ground;
         }
         return null;

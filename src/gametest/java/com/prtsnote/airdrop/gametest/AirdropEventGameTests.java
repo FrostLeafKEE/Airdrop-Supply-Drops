@@ -2,6 +2,7 @@ package com.prtsnote.airdrop.gametest;
 
 import com.prtsnote.airdrop.data.AirdropTypes;
 import com.prtsnote.airdrop.server.AirdropEvents;
+import com.prtsnote.airdrop.config.AirdropConfig;
 import com.prtsnote.airdrop.world.block.entity.AirdropCrateBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -43,6 +44,61 @@ public final class AirdropEventGameTests {
         }
         helper.assertTrue(Math.abs(clock.sample(1) - 337) < 3, "Smoothed time must stay near the authoritative flight");
         helper.succeed();
+    }
+
+    @GameTest(template = "airdrop_supply_drops:empty", batch = "flight_height", timeoutTicks = AirdropEvents.RELEASE_TICK + 40)
+    public static void configuredHeightControlsFlightAndRelease(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var server = level.getServer();
+        var ground = helper.absolutePos(new BlockPos(2, 2, 2)).atY(180);
+        level.setBlockAndUpdate(ground.below(), Blocks.STONE.defaultBlockState());
+        var manager = AirdropEvents.get(server);
+        var type = AirdropTypes.all().get(ResourceLocation.parse("example_airdrops:medical"));
+        var setting = AirdropConfig.AIRCRAFT_HEIGHT;
+        int previous = setting.get();
+        java.util.UUID id;
+        try {
+            setting.set(120);
+            id = manager.begin(level, ground, type);
+        } finally {
+            setting.set(previous);
+        }
+        helper.assertTrue(id != null, "A delivery with a higher configured flight height must start");
+        var event = manager.find(id);
+        int releaseY = ground.getY() + 120;
+        var saved = manager.save(new CompoundTag(), server.registryAccess());
+        var restored = AirdropEvents.load(saved, server.registryAccess()).find(id);
+        helper.assertTrue(restored.flightY == releaseY, "An event save must preserve the configured release height");
+
+        helper.runAfterDelay(100, () -> {
+            var plane = aircraft(manager, id);
+            helper.assertTrue(plane != null && plane.getY() == releaseY && plane.visualPosition().y == releaseY,
+                    "The tracked and rendered aircraft must share the configured height");
+            var loadedPlane = com.prtsnote.airdrop.registry.ModEntities.PLANE.get().create(level);
+            loadedPlane.load(plane.saveWithoutId(new CompoundTag()));
+            helper.assertTrue(loadedPlane.visualPosition().y == releaseY, "Aircraft NBT must preserve the flight height");
+        });
+        helper.runAfterDelay(AirdropEvents.RELEASE_TICK + 5, () -> {
+            var drop = level.getEntity(event.dropId());
+            helper.assertTrue(drop != null && drop.getY() <= releaseY && drop.getY() > releaseY - 3,
+                    "Cargo must leave the aircraft at the same height after the config changes");
+            manager.cancel(server, id);
+
+            try {
+                setting.set(512);
+                var capped = manager.begin(level, ground, type);
+                helper.assertTrue(capped != null, "A high setting must still allow drops near the build ceiling");
+                try {
+                    helper.assertTrue(manager.find(capped).flightY == level.getMaxBuildHeight() - 5,
+                            "The aircraft must leave room below the dimension's build ceiling");
+                } finally {
+                    manager.cancel(server, capped);
+                }
+            } finally {
+                setting.set(previous);
+            }
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "airdrop_supply_drops:empty", timeoutTicks = AirdropEvents.RELEASE_TICK + 610)
@@ -92,12 +148,15 @@ public final class AirdropEventGameTests {
             for (var value : legacy.getList("events", 10)) {
                 var entry = (CompoundTag) value;
                 entry.putLong("started", entry.getLong("started") + AirdropEvents.LEGACY_FLIGHT_AGE_OFFSET);
+                entry.remove("flight_y");
             }
             var migrated = AirdropEvents.load(legacy, server.registryAccess());
+            helper.assertTrue(migrated.find(id).flightY == pos.getY() + 60, "Legacy events must keep their original release height");
             helper.assertTrue(migrated.find(id).started == old.find(id).started && migrated.find(id).flares == 2,
                     "Legacy event ages must preserve the visible position and flare progress");
             var legacyPlane = plane.saveWithoutId(new CompoundTag());
             legacyPlane.remove("flight_path_version");
+            legacyPlane.remove("flight_height");
             legacyPlane.putInt("flight_age", plane.flightAge() - AirdropEvents.LEGACY_FLIGHT_AGE_OFFSET);
             var migratedPlane = com.prtsnote.airdrop.registry.ModEntities.PLANE.get().create(level);
             migratedPlane.load(legacyPlane);
