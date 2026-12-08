@@ -32,6 +32,10 @@ minecraft {
             workingDirectory project.file('run')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'info'
+            if (project.hasProperty('sbwRuntime')) {
+                property 'mixin.env.remapRefMap', 'true'
+                property 'mixin.env.refMapRemappingFile', project.file('build/createSrgToMcp/output.srg').absolutePath
+            }
 
             mods {
                 "${mod_id}" {
@@ -41,6 +45,12 @@ minecraft {
         }
 
         client {
+            if (project.hasProperty('vehicleCheck')) {
+                workingDirectory project.file(project.property('vehicleCheck').toString().startsWith('photo_')
+                        ? 'run-vehiclephotos-1.20.1' : 'run-vehiclecheck-1.20.1')
+                property 'airdrop.vehicleCheck', project.property('vehicleCheck')
+                mods { "${mod_id}" { source sourceSets.gameTest } }
+            }
             if (project.hasProperty('dimensionCheck')) {
                 workingDirectory project.file('run-dimensioncheck-1.20.1')
                 property 'airdrop.dimensionCheck', 'true'
@@ -122,10 +132,21 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 
 repositories {
     mavenCentral()
+    if (project.hasProperty('sbwRuntime')) {
+        flatDir { dirs project.property('sbwRuntime') }
+    }
 }
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    // Opt-in local QA only. Neither SBW nor its dependencies are bundled or required by Air Supply.
+    if (project.hasProperty('sbwRuntime')) {
+        runtimeOnly fg.deobf('local.sbw:superbwarfare:0.8.9.2-mc1.20.1-65d985a64:all')
+        runtimeOnly 'local.sbw:kotlinforforge:4.12.0:all'
+    }
+    if (project.hasProperty('sbwAddon')) {
+        runtimeOnly files(project.property('sbwAddon'))
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -156,6 +177,7 @@ processResources {
 }
 
 jar {
+    includeEmptyDirs = false
     from('LICENSE')
     finalizedBy 'reobfJar'
     manifest {
@@ -176,7 +198,7 @@ tasks.register('releaseSources', Zip) {
     destinationDirectory = layout.buildDirectory.dir('libs')
     from(projectDir) {
         include 'src/**', 'gradle/**', 'gradlew', 'gradlew.bat', 'build.gradle', 'settings.gradle', 'gradle.properties'
-        include 'LICENSE', 'README.md', 'INTEGRATION.md', 'ID-MIGRATION.md', 'PARACHUTE-PBR.md', 'SIGNAL-TUBE.md', 'MODEL-APPEARANCES.md', '.gitignore', '.gitattributes'
+        include 'LICENSE', 'README.md', 'INTEGRATION.md', 'ID-MIGRATION.md', 'PARACHUTE-PBR.md', 'SIGNAL-TUBE.md', 'MODEL-APPEARANCES.md', 'SBW-VEHICLES.md', '.gitignore', '.gitattributes'
         include 'example_datapack/**', 'example_resourcepack/**', 'example_appearance_resourcepack/**', 'art/**', 'audio/**'
     }
 }

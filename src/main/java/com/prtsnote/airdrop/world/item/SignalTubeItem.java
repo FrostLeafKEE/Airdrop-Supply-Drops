@@ -89,7 +89,7 @@ public final class SignalTubeItem extends Item {
         var type = hasBinding(stack) ? AirdropTypes.all().get(requested) : AirdropEvents.chooseType(serverPlayer.serverLevel());
         if (type == null) return failure(serverPlayer, stack, "message.airdrop_supply_drops.signal_unknown_type");
         var settings = type.settings().resolve();
-        var ground = AirdropServer.findLanding(serverPlayer, settings);
+        var ground = AirdropServer.findLanding(serverPlayer, type);
         if (ground == null) return failure(serverPlayer, stack, "message.airdrop_supply_drops.no_landing", settings.minDistance(), settings.maxDistance());
         var flare = ModEntities.SIGNAL_FLARE.get().create(serverPlayer.serverLevel());
         if (flare == null) return failure(serverPlayer, stack, "message.airdrop_supply_drops.start_failed");

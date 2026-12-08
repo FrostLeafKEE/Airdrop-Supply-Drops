@@ -1,9 +1,11 @@
 package com.prtsnote.airdrop.world.entity;
 
+import com.prtsnote.airdrop.config.AirdropConfig;
 import com.prtsnote.airdrop.server.AirdropEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -23,6 +25,7 @@ public final class AirdropPlane extends Entity {
     private static final EntityDataAccessor<Float> HEADING = SynchedEntityData.defineId(AirdropPlane.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<BlockPos> GROUND = SynchedEntityData.defineId(AirdropPlane.class, EntityDataSerializers.BLOCK_POS);
     private static final EntityDataAccessor<Boolean> CONFIGURED = SynchedEntityData.defineId(AirdropPlane.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> FLIGHT_HEIGHT = SynchedEntityData.defineId(AirdropPlane.class, EntityDataSerializers.INT);
     private UUID eventId;
     private final FlightAnimationClock animationClock = new FlightAnimationClock();
     public AirdropPlane(EntityType<? extends AirdropPlane> type, Level level) {
@@ -33,6 +36,7 @@ public final class AirdropPlane extends Entity {
     @Override protected void defineSynchedData() {
         entityData.define(AGE, 0); entityData.define(HEADING, 0F);
         entityData.define(GROUND, BlockPos.ZERO); entityData.define(CONFIGURED, false);
+        entityData.define(FLIGHT_HEIGHT, AirdropConfig.DEFAULT_AIRCRAFT_HEIGHT);
     }
     public int flightAge() { return entityData.get(AGE); }
     public float heading() { return entityData.get(HEADING); }
@@ -52,14 +56,18 @@ public final class AirdropPlane extends Entity {
     }
     private Vec3 flightPosition(double age) {
         var ground = entityData.get(GROUND);
-        double angle = Math.toRadians(heading());
+        return flightPosition(ground, ground.getY() + entityData.get(FLIGHT_HEIGHT), heading(), age);
+    }
+    private static Vec3 flightPosition(BlockPos ground, int flightY, float heading, double age) {
+        double angle = Math.toRadians(heading);
         double offset = age - AirdropEvents.RELEASE_TICK;
         return new Vec3(ground.getX() + 0.5 + Math.sin(angle) * offset,
-                ground.getY() + 60, ground.getZ() + 0.5 + Math.cos(angle) * offset);
+                flightY, ground.getZ() + 0.5 + Math.cos(angle) * offset);
     }
-    public void configure(UUID id, BlockPos ground, float heading, int age) {
+    public void configure(UUID id, BlockPos ground, int flightY, float heading, int age) {
         eventId = id;
         entityData.set(GROUND, ground.immutable());
+        entityData.set(FLIGHT_HEIGHT, flightY - ground.getY());
         entityData.set(AGE, age);
         entityData.set(HEADING, heading);
         entityData.set(CONFIGURED, true);
@@ -83,10 +91,7 @@ public final class AirdropPlane extends Entity {
         advanceTo((int) age);
     }
     public static Vec3 visualPosition(AirdropEvents.Event event, double age) {
-        double angle = Math.toRadians(event.heading);
-        double offset = age - AirdropEvents.RELEASE_TICK;
-        return new Vec3(event.ground.getX() + 0.5 + Math.sin(angle) * offset,
-                event.ground.getY() + 60, event.ground.getZ() + 0.5 + Math.cos(angle) * offset);
+        return flightPosition(event.ground, event.flightY, event.heading, age);
     }
     public static void emitFlares(ServerLevel level, AirdropEvents.Event event, long age) {
         if (age % 2 != 0) return;
@@ -119,6 +124,7 @@ public final class AirdropPlane extends Entity {
         if (eventId != null) tag.putUUID("event_id", eventId);
         tag.putInt("flight_path_version", AirdropEvents.FLIGHT_PATH_VERSION);
         tag.putLong("flight_origin", entityData.get(GROUND).asLong());
+        tag.putInt("flight_height", entityData.get(FLIGHT_HEIGHT));
         tag.putInt("flight_age", flightAge()); tag.putFloat("heading", heading());
     }
     @Override protected void readAdditionalSaveData(CompoundTag tag) {
@@ -127,7 +133,9 @@ public final class AirdropPlane extends Entity {
         if (!tag.contains("flight_path_version")) age += AirdropEvents.LEGACY_FLIGHT_AGE_OFFSET;
         // Before 1.0.11 the saved entity stayed above the landing point, not on the visible path.
         entityData.set(GROUND, tag.contains("flight_origin") ? BlockPos.of(tag.getLong("flight_origin"))
-                : BlockPos.containing(getX(), getY() - 60, getZ()));
+                : BlockPos.containing(getX(), getY() - AirdropConfig.DEFAULT_AIRCRAFT_HEIGHT, getZ()));
+        entityData.set(FLIGHT_HEIGHT, tag.contains("flight_height", Tag.TAG_INT)
+                ? tag.getInt("flight_height") : AirdropConfig.DEFAULT_AIRCRAFT_HEIGHT);
         entityData.set(AGE, age); entityData.set(HEADING, tag.getFloat("heading"));
         entityData.set(CONFIGURED, true);
         setPos(flightPosition(age));

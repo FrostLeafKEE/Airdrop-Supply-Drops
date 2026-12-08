@@ -103,12 +103,13 @@ public final class AirdropServer {
                                 source.sendFailure(Component.translatable("message.airdrop_supply_drops.limit_reached"));
                                 return 0;
                             }
-                            if (level.getServer().getLootData().getLootTable(type.lootTable()) == LootTable.EMPTY) {
-                                source.sendFailure(Component.translatable("message.airdrop_supply_drops.invalid_loot", type.lootTable().toString()));
+                            if (!type.available(level)) {
+                                source.sendFailure(type.isEntity() ? Component.literal("Unknown payload entity: " + type.payload().entity())
+                                        : Component.translatable("message.airdrop_supply_drops.invalid_loot", type.lootTable().toString()));
                                 return 0;
                             }
                             var settings = type.settings().resolve();
-                            BlockPos ground = findLanding(player, settings);
+                            BlockPos ground = findLanding(player, type);
                             if (ground == null) {
                                 source.sendFailure(Component.translatable("message.airdrop_supply_drops.no_landing", settings.minDistance(), settings.maxDistance()));
                                 return 0;
@@ -131,6 +132,10 @@ public final class AirdropServer {
                                 return 0;
                             }
                             var player = source.getPlayerOrException();
+                            if (type.isEntity()) {
+                                source.sendFailure(Component.literal("This type delivers an entity. Use /airdrop_supply_drops spawn " + type.id()));
+                                return 0;
+                            }
                             BlockPos pos = player.blockPosition().relative(player.getDirection(), 2);
                             if (!placeCrate(source.getLevel(), pos, type)) {
                                 source.sendFailure(Component.literal("Cannot place crate: need clear space, solid ground and a valid loot table"));
@@ -162,6 +167,15 @@ public final class AirdropServer {
     }
 
     public static BlockPos findLanding(net.minecraft.server.level.ServerPlayer player, com.prtsnote.airdrop.data.AirdropRules.Settings settings) {
+        return findLanding(player, settings, null);
+    }
+
+    public static BlockPos findLanding(net.minecraft.server.level.ServerPlayer player, AirdropTypes.Type type) {
+        return findLanding(player, type.settings().resolve(), type.payload());
+    }
+
+    private static BlockPos findLanding(net.minecraft.server.level.ServerPlayer player, com.prtsnote.airdrop.data.AirdropRules.Settings settings,
+                                       com.prtsnote.airdrop.data.EntityAirdropPayload payload) {
         ServerLevel level = player.serverLevel();
         int min = settings.minDistance(), max = settings.maxDistance();
         for (int attempt = 0; attempt < 128; attempt++) {
@@ -172,19 +186,27 @@ public final class AirdropServer {
             double dx = column.getX() + 0.5 - player.getX(), dz = column.getZ() + 0.5 - player.getZ();
             if (dx * dx + dz * dz < min * min || dx * dx + dz * dz > max * max || !level.hasChunkAt(column)) continue;
             BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            int height = AirdropEvents.flightHeight(level, ground, payload);
+            if (height < AirdropConfig.MIN_AIRCRAFT_HEIGHT) continue;
+            if (payload != null) {
+                if (payload.canLand(level, Vec3.atBottomCenterOf(ground), null, height)) return ground;
+                continue;
+            }
             if (!settings.allowLiquidLanding() && !level.getFluidState(ground.below()).isEmpty()) continue;
             if (!level.getWorldBorder().isWithinBounds(ground)
                     || (level.getFluidState(ground.below()).isEmpty()
-                    && !level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP))
-                    || ground.getY() + 64 >= level.getMaxBuildHeight()) continue;
+                    && !level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP))) continue;
             boolean clear = true;
-            for (int y = 0; y < 64; y++) if (!level.getBlockState(ground.above(y)).isAir()) { clear = false; break; }
+            for (int y = 0; y < height + AirdropEvents.CRATE_HEADROOM; y++) {
+                if (!level.getBlockState(ground.above(y)).isAir()) { clear = false; break; }
+            }
             if (clear) return ground;
         }
         return null;
     }
 
     public static boolean placeCrate(ServerLevel level, BlockPos pos, AirdropTypes.Type type) {
+        if (type.isEntity()) return false;
         var settings = type.settings().resolve();
         if (!settings.allowLiquidLanding() && !level.getFluidState(pos.below()).isEmpty()) return false;
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)

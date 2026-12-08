@@ -16,7 +16,17 @@ import java.util.Map;
 
 public final class AirdropTypes extends SimpleJsonResourceReloadListener {
     public record Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
-                       AirdropRules.Conditions conditions, AirdropRules.Overrides settings) {}
+                       AirdropRules.Conditions conditions, AirdropRules.Overrides settings, EntityAirdropPayload payload) {
+        public Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
+                    AirdropRules.Conditions conditions, AirdropRules.Overrides settings) {
+            this(id, name, weight, lootTable, appearance, conditions, settings, null);
+        }
+        public boolean isEntity() { return payload != null; }
+        public boolean available(net.minecraft.server.level.ServerLevel level) {
+            return isEntity() ? net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.containsKey(payload.entity())
+                    : level.getServer().getLootData().getLootTable(lootTable) != net.minecraft.world.level.storage.loot.LootTable.EMPTY;
+        }
+    }
     private static Map<ResourceLocation, Type> types = Map.of();
     private static Map<ResourceLocation, Type> candidates = Map.of();
     private static java.util.List<String> parseErrors = java.util.List.of();
@@ -43,18 +53,21 @@ public final class AirdropTypes extends SimpleJsonResourceReloadListener {
 
     public static Type parse(ResourceLocation id, JsonObject json) {
         AirdropRules.fields(json, java.util.Set.of("schema_version", "display_name", "weight", "loot_table", "appearance",
-                "conditions", "settings", "required_mods"), "type");
+                "conditions", "settings", "required_mods", "payload"), "type");
         if (integer(json, "schema_version") != 1) {
             throw new IllegalArgumentException("Unsupported schema_version");
         }
         int weight = integer(json, "weight");
         if (weight < 1 || weight > 1000000) throw new IllegalArgumentException("weight must be 1..1000000");
-        ResourceLocation appearance = AirdropAppearance.parse(GsonHelper.getAsString(json, "appearance"));
+        EntityAirdropPayload payload = json.has("payload") ? EntityAirdropPayload.parse(GsonHelper.getAsJsonObject(json, "payload")) : null;
+        if (payload != null && json.has("loot_table")) throw new IllegalArgumentException("loot_table: entity payload must not also specify a loot table");
+        ResourceLocation appearance = AirdropAppearance.parse(payload == null ? GsonHelper.getAsString(json, "appearance")
+                : GsonHelper.getAsString(json, "appearance", "mineral"));
         Component name = Component.Serializer.fromJson(json.get("display_name"));
         if (name == null) throw new IllegalArgumentException("Missing display_name");
-        return new Type(id, name, weight, new ResourceLocation(GsonHelper.getAsString(json, "loot_table")), appearance,
+        return new Type(id, name, weight, payload == null ? new ResourceLocation(GsonHelper.getAsString(json, "loot_table")) : null, appearance,
                 AirdropRules.conditions(json.has("conditions") ? GsonHelper.getAsJsonObject(json, "conditions") : new JsonObject()),
-                AirdropRules.overrides(json.has("settings") ? GsonHelper.getAsJsonObject(json, "settings") : new JsonObject()));
+                AirdropRules.overrides(json.has("settings") ? GsonHelper.getAsJsonObject(json, "settings") : new JsonObject()), payload);
     }
 
     public static boolean requirementsMet(JsonObject json) {

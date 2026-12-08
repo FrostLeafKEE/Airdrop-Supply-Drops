@@ -40,6 +40,28 @@ public final class FallingAirdrop extends Entity {
     private static final EntityDataAccessor<Boolean> FOOD = SynchedEntityData.defineId(FallingAirdrop.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DEPLOYMENT = SynchedEntityData.defineId(FallingAirdrop.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> APPEARANCE = SynchedEntityData.defineId(FallingAirdrop.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<CompoundTag> ENTITY_PAYLOAD = SynchedEntityData.defineId(FallingAirdrop.class, EntityDataSerializers.COMPOUND_TAG);
+    private com.prtsnote.airdrop.data.EntityAirdropPayload entityPayload;
+    private Entity payloadPreview;
+    public com.prtsnote.airdrop.data.EntityAirdropPayload entityPayload() { return entityPayload; }
+    public CompoundTag nativeEntityData() { return entityData.get(ENTITY_PAYLOAD).getCompound("entity_data").copy(); }
+    public Entity payloadPreview() {
+        if (!level().isClientSide || entityPayload == null) return null;
+        if (payloadPreview == null) payloadPreview = entityPayload.create(level(), nativeEntityData());
+        return payloadPreview;
+    }
+    @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (ENTITY_PAYLOAD.equals(key)) {
+            CompoundTag tag = entityData.get(ENTITY_PAYLOAD);
+            entityPayload = tag.contains("config") ? com.prtsnote.airdrop.data.EntityAirdropPayload.load(tag.getCompound("config")) : null;
+            payloadPreview = null;
+            refreshDimensions();
+        }
+    }
+    @Override protected net.minecraft.world.phys.AABB makeBoundingBox() {
+        return entityPayload == null ? super.makeBoundingBox() : entityPayload.bounds(position());
+    }
     public net.minecraft.resources.ResourceLocation appearance() {
         return com.prtsnote.airdrop.data.AirdropAppearance.saved(entityData.get(APPEARANCE), entityData.get(FOOD));
     }
@@ -70,6 +92,22 @@ public final class FallingAirdrop extends Entity {
 
     public boolean prepare(AirdropTypes.Type type) {
         ServerLevel level = (ServerLevel) level();
+        if (type.isEntity()) {
+            try {
+                CompoundTag payload = new CompoundTag();
+                payload.put("config", type.payload().save());
+                payload.put("entity_data", type.payload().freeze(level));
+                entityData.set(ENTITY_PAYLOAD, payload);
+                settings = type.settings().resolve();
+                title = type.name().copy();
+                entityData.set(APPEARANCE, type.appearance().toString());
+                expiresAt = level.getServer().overworld().getGameTime() + 12000;
+                return true;
+            } catch (RuntimeException error) {
+                com.mojang.logging.LogUtils.getLogger().error("Cannot prepare entity airdrop {}", type.id(), error);
+                return false;
+            }
+        }
         LootTable table = level.getServer().getLootData().getLootTable(type.lootTable());
         if (table == LootTable.EMPTY) return false;
         // Freeze the loot at release; /reload must not change an existing drop.
@@ -89,6 +127,7 @@ public final class FallingAirdrop extends Entity {
         entityData.define(FOOD, false);
         entityData.define(DEPLOYMENT, 0);
         entityData.define(APPEARANCE, com.prtsnote.airdrop.data.AirdropAppearance.MINERAL.toString());
+        entityData.define(ENTITY_PAYLOAD, new CompoundTag());
     }
 
     @Override
@@ -145,6 +184,12 @@ public final class FallingAirdrop extends Entity {
         if (tickCount % 4 == 0) {
             com.prtsnote.airdrop.server.AirdropSmoke.emit(level, getX(), getY() + 0.6, getZ(), true);
         }
+        if (entityPayload != null) {
+            if (onGround()) deliverEntity(level);
+            // Entity payloads require dry ground, even if ordinary crates allow water landings.
+            else if (level.containsAnyLiquid(getBoundingBox())) discard();
+            return;
+        }
         BlockPos pos = BlockPos.containing(getX(), getY(), getZ());
         // If restored inside a liquid column, surface above it without replacing liquid blocks.
         while (!level.isOutsideBuildHeight(pos) && !level.getFluidState(pos).isEmpty()) pos = pos.above();
@@ -172,6 +217,34 @@ public final class FallingAirdrop extends Entity {
         discard();
     }
 
+    private void deliverEntity(ServerLevel level) {
+        CompoundTag frozen = nativeEntityData();
+        if (!frozen.hasUUID("UUID")) { discard(); return; }
+        Entity existing = level.getEntity(frozen.getUUID("UUID"));
+        if (existing == null) {
+            if (!entityPayload.canLand(level, position(), this, 0)) {
+                com.mojang.logging.LogUtils.getLogger().warn("Cancelled entity airdrop {}: landing footprint became obstructed", getUUID());
+                discard(); return;
+            }
+            Entity delivered = entityPayload.create(level, frozen);
+            if (delivered == null) { discard(); return; }
+            delivered.moveTo(getX(), getY(), getZ(), 0, 0);
+            delivered.setDeltaMovement(Vec3.ZERO);
+            delivered.fallDistance = 0;
+            if (!level.addFreshEntity(delivered)) {
+                com.mojang.logging.LogUtils.getLogger().warn("Entity airdrop {} could not spawn {}", getUUID(), entityPayload.entity());
+                discard(); return;
+            }
+        } else if (!net.minecraft.world.entity.EntityType.getKey(existing.getType()).equals(entityPayload.entity())) {
+            com.mojang.logging.LogUtils.getLogger().error("Entity airdrop {}: delivery UUID conflicts with another entity", getUUID());
+            discard(); return;
+        }
+        if (eventId != null) AirdropEvents.get(level.getServer()).landed(level.getServer(), eventId, blockPosition());
+        level.playSound(null, blockPosition(), com.prtsnote.airdrop.registry.ModSounds.LANDING.get(),
+                net.minecraft.sounds.SoundSource.BLOCKS, 3F, 1F);
+        discard();
+    }
+
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         ContainerHelper.saveAllItems(tag, contents);
@@ -180,6 +253,7 @@ public final class FallingAirdrop extends Entity {
         tag.putBoolean("food", isFood());
         tag.putString("appearance", appearance().toString());
         tag.putInt("deployment", deploymentTicks());
+        if (entityPayload != null) tag.put("entity_payload", entityData.get(ENTITY_PAYLOAD).copy());
         if (settings != null) tag.put("airdrop_settings", settings.save());
         if (eventId != null) tag.putUUID("event_id", eventId);
     }
@@ -196,6 +270,7 @@ public final class FallingAirdrop extends Entity {
         entityData.set(APPEARANCE, com.prtsnote.airdrop.data.AirdropAppearance.saved(
                 tag.getString("appearance"), tag.getBoolean("food")).toString());
         entityData.set(DEPLOYMENT, Math.max(0, Math.min(30, tag.getInt("deployment"))));
+        entityData.set(ENTITY_PAYLOAD, tag.getCompound("entity_payload").copy());
         // Earlier builds saved NoGravity=true; resumed crates now use the capped gravity motion too.
         setNoGravity(false);
         eventId = tag.hasUUID("event_id") ? tag.getUUID("event_id") : null;

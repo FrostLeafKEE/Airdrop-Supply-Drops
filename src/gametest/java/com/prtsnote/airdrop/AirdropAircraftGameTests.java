@@ -65,7 +65,8 @@ public final class AirdropAircraftGameTests {
                 && AircraftAppearance.intensity(upper,14) == 0 && AircraftAppearance.intensity(lower,14) > 0.99,
                 "Upper and lower red beacons must alternate instead of lighting the whole aircraft together");
         var plane = ModEntities.PLANE.get().create(helper.getLevel());
-        plane.configure(UUID.randomUUID(), helper.absolutePos(BlockPos.ZERO), 137, 184);
+        var ground = helper.absolutePos(BlockPos.ZERO);
+        plane.configure(UUID.randomUUID(), ground, ground.getY() + 60, 137, 184);
         var restored = ModEntities.PLANE.get().create(helper.getLevel());
         restored.load(plane.saveWithoutId(new CompoundTag()));
         for (var lamp : AircraftAppearance.LAMPS) {
@@ -104,7 +105,7 @@ public final class AirdropAircraftGameTests {
     public static void aircraftTrackingPositionAndOldAnchorSaveAgree(GameTestHelper helper) {
         var ground = helper.absolutePos(new BlockPos(2, 2, 2));
         var plane = ModEntities.PLANE.get().create(helper.getLevel());
-        plane.configure(UUID.randomUUID(),ground,90,100);
+        plane.configure(UUID.randomUUID(), ground, ground.getY() + 60, 90, 100);
         var expected = new Vec3(ground.getX()+0.5-500,ground.getY()+60,ground.getZ()+0.5);
         helper.assertTrue(plane.position().distanceTo(expected) < 1e-5 && plane.visualPosition().distanceTo(expected) < 1e-5,
                 "The tracked aircraft must occupy its visible position, 500 blocks before the drop");

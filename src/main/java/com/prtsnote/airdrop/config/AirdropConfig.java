@@ -28,6 +28,12 @@ public final class AirdropConfig {
             .comment("Maximum horizontal distance from the selected player to the drop point.")
             .defineInRange("max_drop_distance", 150, 0, 200);
 
+    public static final int DEFAULT_AIRCRAFT_HEIGHT = 60;
+    public static final int MIN_AIRCRAFT_HEIGHT = 16;
+    public static final ForgeConfigSpec.IntValue AIRCRAFT_HEIGHT = BUILDER
+            .comment("Aircraft and cargo release height in blocks above the landing point. Reduced near the dimension's build ceiling. Applies to new deliveries.")
+            .defineInRange("aircraft_height", DEFAULT_AIRCRAFT_HEIGHT, MIN_AIRCRAFT_HEIGHT, 512);
+
     public static final ForgeConfigSpec.BooleanValue ALLOW_LIQUID_LANDING = BUILDER
             .comment("Allow crates to land above liquid surfaces without replacing the liquid.")
             .define("allow_liquid_landing", true);

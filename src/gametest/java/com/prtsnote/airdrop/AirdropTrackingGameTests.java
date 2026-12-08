@@ -26,7 +26,8 @@ public final class AirdropTrackingGameTests {
     public static void vanillaTrackerKeepsNearAircraftPaired(GameTestHelper helper) throws Exception {
         var level = helper.getLevel();
         var plane = ModEntities.PLANE.get().create(level);
-        plane.configure(UUID.randomUUID(),helper.absolutePos(new BlockPos(2,2,2)),90,0);
+        var ground = helper.absolutePos(new BlockPos(2, 2, 2));
+        plane.configure(UUID.randomUUID(), ground, ground.getY() + 60, 90, 0);
         var observer = new ServerPlayer(level.getServer(),level,new GameProfile(UUID.randomUUID(),"AircraftProbe"));
         var packets = new ArrayList<Packet<?>>();
         observer.connection = new ServerGamePacketListenerImpl(level.getServer(),new Connection(PacketFlow.SERVERBOUND),

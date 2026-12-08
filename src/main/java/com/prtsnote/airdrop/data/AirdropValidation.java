@@ -23,7 +23,8 @@ public final class AirdropValidation {
                         .map(tag -> tag.size() == 0).orElse(true)) throw new IllegalArgumentException("conditions.biomes: missing or empty tag " + biome);
             } else if (!biomes.containsKey(new ResourceLocation(biome))) throw new IllegalArgumentException("conditions.biomes: unknown biome " + biome);
         }
-        loot(server, type.lootTable(), new HashSet<>(), new HashSet<>());
+        if (type.isEntity()) type.payload().validate();
+        else loot(server, type.lootTable(), new HashSet<>(), new HashSet<>());
     }
 
     public static void validateDimensions(MinecraftServer server, java.util.List<? extends String> rules, String path) {

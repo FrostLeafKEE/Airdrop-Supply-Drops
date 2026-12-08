@@ -81,7 +81,7 @@ public final class SignalTubeGameTests {
     @GameTest(template = "empty", batch = "signal")
     public static void ownCratesNeverGainSignalBonus(GameTestHelper h) {
         var params = new LootParams.Builder(h.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST);
-        for (var type : AirdropTypes.all().values()) for (int seed = 1; seed <= 100; seed++) {
+        for (var type : AirdropTypes.all().values().stream().filter(entry -> !entry.isEntity()).toList()) for (int seed = 1; seed <= 100; seed++) {
             var loot = h.getLevel().getServer().getLootData().getLootTable(type.lootTable()).getRandomItems(params, seed);
             h.assertTrue(loot.stream().noneMatch(s -> s.is(ModItems.SIGNAL_TUBE.get())), "Only vanilla structure chests receive the default bonus");
         }
