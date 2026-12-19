@@ -66,9 +66,12 @@ public final class AirdropServer {
                 }))
                 .then(Commands.literal("status").executes(context -> {
                     var manager = AirdropEvents.get(context.getSource().getServer());
-                    context.getSource().sendSuccess(() -> Component.literal("Aircraft in flight: " + manager.hasFlightInProgress(context.getSource().getServer())
+                    context.getSource().sendSuccess(() -> Component.literal("Aircraft in flight: " + manager.flightCount(context.getSource().getServer()) + "/" + AirdropConfig.MAX_AIRCRAFT.get()
                             + "; pending deliveries: " + manager.all().size()
                             + "; next check in ticks: " + Math.max(0, manager.nextEventAt() - AirdropEvents.now(context.getSource().getServer()))), false);
+                    manager.dimensionTimers().forEach((dimension, due) ->
+                            context.getSource().sendSuccess(() -> Component.literal(dimension + " next check in ticks: "
+                                    + Math.max(0, due - AirdropEvents.now(context.getSource().getServer()))), false));
                     for (var active : manager.all()) context.getSource().sendSuccess(() -> Component.literal(active.id + " "
                             + active.stage + " flares=" + active.flares + " " + active.dimension + " " + active.ground.toShortString()), false);
                     return manager.all().size();
@@ -99,7 +102,7 @@ public final class AirdropServer {
                             var player = source.getPlayerOrException();
                             ServerLevel level = source.getLevel();
                             var manager = AirdropEvents.get(level.getServer());
-                            if (manager.hasFlightInProgress(level.getServer())) {
+                            if (manager.atCapacity(level.getServer())) {
                                 source.sendFailure(Component.translatable("message.airdrop_supply_drops.limit_reached"));
                                 return 0;
                             }
@@ -119,6 +122,7 @@ public final class AirdropServer {
                                 source.sendFailure(Component.translatable("message.airdrop_supply_drops.start_failed"));
                                 return 0;
                             }
+                            FlightNotice.send(level, player, ground);
                             source.sendSuccess(() -> Component.literal("Airdrop approaching " + ground.toShortString() + "; event " + id), true);
                             return 1;
                         })))
@@ -178,7 +182,10 @@ public final class AirdropServer {
                                        com.prtsnote.airdrop.data.EntityAirdropPayload payload) {
         ServerLevel level = player.serverLevel();
         int min = settings.minDistance(), max = settings.maxDistance();
+        var manager = AirdropEvents.get(level.getServer());
+        BlockPos fallback = null;
         for (int attempt = 0; attempt < 128; attempt++) {
+            if (fallback != null && attempt >= 16) break;
             double angle = level.random.nextDouble() * Math.PI * 2;
             double radius = min + level.random.nextDouble() * (max - min);
             BlockPos column = BlockPos.containing(player.getX() + Math.cos(angle) * radius,
@@ -187,7 +194,7 @@ public final class AirdropServer {
             if (dx * dx + dz * dz < min * min || dx * dx + dz * dz > max * max || !level.hasChunkAt(column)) continue;
             BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
             int height = AirdropEvents.flightHeight(level, ground, payload);
-            if (height < AirdropConfig.MIN_AIRCRAFT_HEIGHT) continue;
+            if (height < AirdropConfig.MIN_AIRCRAFT_HEIGHT || manager.reserved(level, ground, payload)) continue;
             if (payload != null) {
                 if (payload.canLand(level, Vec3.atBottomCenterOf(ground), null, height)) return ground;
                 continue;
@@ -196,13 +203,28 @@ public final class AirdropServer {
             if (!level.getWorldBorder().isWithinBounds(ground)
                     || (level.getFluidState(ground.below()).isEmpty()
                     && !level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP))) continue;
+            if (!AirdropConfig.ALLOW_LAVA_LANDING.get()
+                    && level.getFluidState(ground.below()).is(net.minecraft.tags.FluidTags.LAVA)) continue;
             boolean clear = true;
             for (int y = 0; y < height + AirdropEvents.CRATE_HEADROOM; y++) {
                 if (!level.getBlockState(ground.above(y)).isAir()) { clear = false; break; }
             }
-            if (clear) return ground;
+            if (!clear) continue;
+            if (!AirdropConfig.AVOID_STEEP_TERRAIN.get() || gentleTerrain(level, ground)) return ground;
+            fallback = ground;
         }
-        return null;
+        return fallback;
+    }
+
+    private static boolean gentleTerrain(ServerLevel level, BlockPos ground) {
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var sample = ground.relative(direction, 2);
+            if (!level.hasChunkAt(sample)) return false;
+            int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    sample.getX(), sample.getZ());
+            if (Math.abs(y - ground.getY()) > 2) return false;
+        }
+        return true;
     }
 
     public static boolean placeCrate(ServerLevel level, BlockPos pos, AirdropTypes.Type type) {
@@ -214,7 +236,8 @@ public final class AirdropServer {
                 || !level.getFluidState(pos).isEmpty() || level.getBlockEntity(pos) != null
                 || (level.getFluidState(pos.below()).isEmpty()
                 && !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP))) return false;
-        LootTable table = level.getServer().getLootData().getLootTable(type.lootTable());
+        var cargo = type.roll(level.random);
+        LootTable table = level.getServer().getLootData().getLootTable(cargo.lootTable());
         if (table == LootTable.EMPTY) return false;
         if (!level.setBlock(pos, ModBlocks.AIRDROP_CRATE.get().defaultBlockState()
                 .setValue(com.prtsnote.airdrop.world.block.AirdropCrateBlock.FOOD, type.appearance().equals(com.prtsnote.airdrop.data.AirdropAppearance.FOOD)), 3)) return false;
@@ -222,8 +245,8 @@ public final class AirdropServer {
         table.fill(crate, new LootParams.Builder(level)
                 .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                 .create(LootContextParamSets.CHEST), level.random.nextLong());
-        crate.setAppearance(type.appearance());
-        crate.initialize(type.name(), settings);
+        crate.setAppearance(cargo.appearance());
+        crate.initialize(cargo.name(), settings);
         return true;
     }
 }

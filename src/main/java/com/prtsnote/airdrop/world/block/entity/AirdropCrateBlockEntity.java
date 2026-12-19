@@ -85,7 +85,8 @@ public final class AirdropCrateBlockEntity extends BlockEntity implements net.mi
             crate.smokeEndsAt = level.getServer().overworld().getGameTime() + SMOKE_DURATION_TICKS;
             crate.setChanged();
         }
-        // Crate persistence and smoke lifetime are independent.
+        // Retired crates do not need inventory scans or additional smoke updates.
+        if (!crate.lastSmokeActive && level.getServer().overworld().getGameTime() >= crate.smokeEndsAt) return;
         boolean smoking = crate.emitsSmoke();
         if (smoking != crate.lastSmokeActive) {
             crate.lastSmokeActive = smoking;
@@ -94,7 +95,7 @@ public final class AirdropCrateBlockEntity extends BlockEntity implements net.mi
         }
         if (!smoking) return;
         if (level instanceof net.minecraft.server.level.ServerLevel serverLevel && level.getGameTime() % 4 == 0) {
-            com.prtsnote.airdrop.server.AirdropSmoke.emit(serverLevel, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, false);
+            com.prtsnote.airdrop.server.AirdropSmoke.emit(serverLevel, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, false, crate.settings);
         }
     }
 
@@ -110,8 +111,8 @@ public final class AirdropCrateBlockEntity extends BlockEntity implements net.mi
     }
 
     public boolean emitsSmoke() {
-        return !isEmpty() && level != null && !level.isClientSide && smokeEndsAt >= 0
-                && level.getServer().overworld().getGameTime() < smokeEndsAt;
+        return level != null && !level.isClientSide && smokeEndsAt >= 0
+                && level.getServer().overworld().getGameTime() < smokeEndsAt && !isEmpty();
     }
 
     public void dropContents(Level level, BlockPos pos) {

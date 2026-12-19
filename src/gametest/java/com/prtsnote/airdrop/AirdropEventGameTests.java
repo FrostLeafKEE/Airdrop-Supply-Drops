@@ -3,6 +3,8 @@ package com.prtsnote.airdrop;
 import com.prtsnote.airdrop.data.AirdropTypes;
 import com.prtsnote.airdrop.server.AirdropEvents;
 import com.prtsnote.airdrop.config.AirdropConfig;
+import com.prtsnote.airdrop.config.AirdropConfig.Broadcast;
+import com.prtsnote.airdrop.server.FlightNotice;
 import com.prtsnote.airdrop.world.block.entity.AirdropCrateBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -20,6 +22,109 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("airdrop_supply_drops")
 @PrefixGameTestTemplate(false)
 public final class AirdropEventGameTests {
+    @GameTest(template = "empty", batch = "dispatch")
+    public static void noticesRespectScopeAndCoordinates(GameTestHelper h) {
+        for (var scope : Broadcast.values()) {
+            h.assertTrue(FlightNotice.receives(scope, true, true) == (scope != Broadcast.OFF), "Target " + scope);
+            h.assertTrue(FlightNotice.receives(scope, false, true) == (scope == Broadcast.DIMENSION || scope == Broadcast.SERVER), "Local " + scope);
+            h.assertTrue(FlightNotice.receives(scope, false, false) == (scope == Broadcast.SERVER), "Remote " + scope);
+        }
+        String[] names = {"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"};
+        for (int i = 0; i < names.length; i++) {
+            double angle = i * Math.PI / 4;
+            h.assertTrue(FlightNotice.bearing((int)Math.round(Math.sin(angle)), (int)Math.round(-Math.cos(angle))).equals(names[i]), names[i]);
+        }
+        h.assertTrue(FlightNotice.bearing(0, 0).equals("here"), "Directly overhead");
+        boolean dir = AirdropConfig.SHOW_DIRECTION.get(), coords = AirdropConfig.SHOW_COORDINATES.get();
+        try {
+            var ground = new BlockPos(928, 65, 0);
+            AirdropConfig.SHOW_DIRECTION.set(true);
+            AirdropConfig.SHOW_COORDINATES.set(false);
+            var local = FlightNotice.message(null, BlockPos.ZERO, ground);
+            h.assertTrue(!local.getString().contains("928") && local.getSiblings().size() == 2, "Direction without coordinates");
+            var remote = FlightNotice.message("example:test", null, ground);
+            h.assertTrue(remote.getString().contains("example:test") && remote.getSiblings().size() == 1, "Remote dimension without bearing");
+            AirdropConfig.SHOW_DIRECTION.set(false);
+            AirdropConfig.SHOW_COORDINATES.set(true);
+            var exact = FlightNotice.message(null, BlockPos.ZERO, ground);
+            h.assertTrue(exact.getSiblings().size() == 1 && exact.getString().contains(ground.toShortString()), "Coordinates without bearing");
+        } finally {
+            AirdropConfig.SHOW_DIRECTION.set(dir);
+            AirdropConfig.SHOW_COORDINATES.set(coords);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "dispatch")
+    public static void independentTimersRoundTrip(GameTestHelper h) {
+        var server = h.getLevel().getServer();
+        var allowed = AirdropConfig.ALLOWED_DIMENSIONS.get();
+        boolean separate = AirdropConfig.PER_DIMENSION.get();
+        var world = net.minecraft.world.level.Level.OVERWORLD.location();
+        var nether = net.minecraft.world.level.Level.NETHER.location();
+        try {
+            AirdropConfig.ALLOWED_DIMENSIONS.set(java.util.List.of(world.toString(), nether.toString()));
+            AirdropConfig.PER_DIMENSION.set(true);
+            var manager = new AirdropEvents();
+            long time = AirdropEvents.now(server);
+            manager.schedule(server, time);
+            var saved = manager.save(new CompoundTag());
+            h.assertTrue(manager.dimensionTimers().keySet().equals(java.util.Set.of(world, nether)), "Only allowed dimensions have timers");
+            var timers = saved.getCompound("dimension_timers");
+            timers.putLong(world.toString(), time + 1);
+            timers.putLong(nether.toString(), time + 500);
+            var restored = AirdropEvents.load(saved);
+            restored.schedule(server, time + 1);
+            h.assertTrue(restored.dimensionTimers().get(world) == time + 1201, "Empty world retries in a minute");
+            h.assertTrue(restored.dimensionTimers().get(nether) == time + 500, "Other dimension is unaffected");
+            var again = AirdropEvents.load(restored.save(new CompoundTag()));
+            h.assertTrue(again.dimensionTimers().equals(restored.dimensionTimers()), "Preserve deadlines");
+            AirdropConfig.ALLOWED_DIMENSIONS.set(java.util.List.of(world.toString()));
+            again.schedule(server, time + 21);
+            h.assertTrue(again.dimensionTimers().size() == 1 && again.nextEventAt() == time + 1201, "Remove disabled dimension");
+            AirdropConfig.PER_DIMENSION.set(false);
+            again.schedule(server, time + 22);
+            h.assertTrue(again.dimensionTimers().isEmpty() && again.nextEventAt() > time + 22, "Change mode without duplicate events");
+        } finally {
+            AirdropConfig.ALLOWED_DIMENSIONS.set(allowed);
+            AirdropConfig.PER_DIMENSION.set(separate);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "parallel_aircraft")
+    public static void multipleAircraftHaveIndependentCargo(GameTestHelper h) {
+        var level = h.getLevel();
+        var server = level.getServer();
+        var manager = AirdropEvents.get(server);
+        for (var previous : manager.all()) manager.cancel(server, previous.id);
+        var pos = h.absolutePos(new BlockPos(2,2,2));
+        var type = AirdropTypes.all().get(new ResourceLocation("airdrop_supply_drops:tools"));
+        int limit = AirdropConfig.MAX_AIRCRAFT.get();
+        try {
+            AirdropConfig.MAX_AIRCRAFT.set(2);
+            var first = manager.begin(level, pos, type);
+            h.assertTrue(first != null && !manager.atCapacity(server), "First slot occupied");
+            h.assertTrue(manager.begin(level, pos, type) == null, "Cannot reserve a landing twice");
+            var second = manager.begin(level, pos.east(3), type);
+            h.assertTrue(second != null && manager.atCapacity(server), "Second slot occupied");
+            h.assertTrue(manager.begin(level, pos.west(3), type) == null, "Reject third flight");
+            var restored = AirdropEvents.load(manager.save(new CompoundTag()));
+            h.assertTrue(restored.flightCount(server) == 2
+                    && !restored.find(first).planeId.equals(restored.find(second).planeId)
+                    && !restored.find(first).dropId().equals(restored.find(second).dropId()), "Unique flight and cargo after save");
+            AirdropConfig.MAX_AIRCRAFT.set(1);
+            manager.cancel(server, first);
+            h.assertTrue(manager.atCapacity(server) && manager.find(second) != null, "Remaining flight survives lower limit");
+            manager.cancel(server, second);
+            h.assertTrue(!manager.atCapacity(server), "Both slots freed");
+        } finally {
+            for (var active : manager.all()) manager.cancel(server, active.id);
+            AirdropConfig.MAX_AIRCRAFT.set(limit);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void flightAnimationRemainsContinuous(GameTestHelper helper) {
         var clock = new com.prtsnote.airdrop.world.entity.FlightAnimationClock();

@@ -25,6 +25,100 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class AirdropGameTests {
     private static final BlockPos POS = new BlockPos(2, 2, 2);
 
+    @GameTest(template = "empty")
+    public static void specialtySupplies(GameTestHelper helper) {
+        var colors = java.util.Map.of("treasure", 0xAD65FF, "tools", 0x40B6FF, "food", 0xFFD339);
+        int i = 0;
+        for (var entry : colors.entrySet()) {
+            var id = new ResourceLocation("airdrop_supply_drops:" + entry.getKey());
+            var type = AirdropTypes.all().get(id);
+            helper.assertTrue(type != null && type.appearance().equals(id), "Missing crate definition " + id);
+            var saved = type.settings().resolve().save();
+            var restored = com.prtsnote.airdrop.data.AirdropRules.Settings.load(saved);
+            helper.assertTrue(entry.getValue().equals(restored.smokeColor()), "Color lost on reload " + id);
+            var pos = new BlockPos(1 + i++, 2, 2);
+            helper.setBlock(pos.below(), Blocks.STONE);
+            var worldPos = helper.absolutePos(pos);
+            helper.assertTrue(AirdropServer.placeCrate(helper.getLevel(), worldPos, type), "Cannot place " + id);
+            var crate = (AirdropCrateBlockEntity) helper.getLevel().getBlockEntity(worldPos);
+            helper.assertTrue(!crate.isEmpty() && (id.equals(crate.appearance()) || type.rare().appearance().equals(crate.appearance())), "Missing loot or model ID " + id);
+            if (entry.getKey().equals("treasure")) {
+                helper.assertTrue(crate.hasAnyOf(java.util.Set.of(Items.EXPERIENCE_BOTTLE)), "Treasure crate must contain experience bottles");
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void smokeOverridesAndDoors(GameTestHelper helper) {
+        var json = new com.google.gson.JsonObject();
+        helper.assertTrue(com.prtsnote.airdrop.data.AirdropRules.overrides(json).resolve().smokeColor() == null,
+                "Old packs inherit global smoke");
+        json.addProperty("smoke_color", "12zzff");
+        boolean rejected = false;
+        try { com.prtsnote.airdrop.data.AirdropRules.overrides(json); }
+        catch (IllegalArgumentException expected) { rejected = true; }
+        helper.assertTrue(rejected, "Malformed smoke color must be rejected");
+        helper.assertTrue(com.prtsnote.airdrop.world.entity.AircraftAppearance.doorOpening(-44) == 0
+                && com.prtsnote.airdrop.world.entity.AircraftAppearance.doorOpening(0) == 1
+                && com.prtsnote.airdrop.world.entity.AircraftAppearance.doorOpening(42) == 0,
+                "Bay must be open at release and shut outside the release window");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void balancedSupplies(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var tools = AirdropTypes.all().get(new ResourceLocation("airdrop_supply_drops:tools"));
+        var params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                .create(LootContextParamSets.CHEST);
+        for (String removed : java.util.List.of("medical", "combat")) {
+            helper.assertTrue(!AirdropTypes.all().containsKey(new ResourceLocation("airdrop_supply_drops:" + removed)),
+                    "No built-in " + removed + " type");
+        }
+        var gear = java.util.Set.of(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS,
+                Items.IRON_BOOTS, Items.IRON_SWORD, Items.SHIELD);
+        for (boolean rare : new boolean[]{false, true}) {
+            var table = level.getServer().getLootData().getLootTable(tools.cargo(rare).lootTable());
+            int total = 0;
+            var random = net.minecraft.util.RandomSource.create(2026L);
+            for (int i = 0; i < 500; i++) {
+                int count = 0;
+                var loot = table.getRandomItems(params, random.nextLong());
+                helper.assertTrue(loot.stream().anyMatch(s -> s.is(Items.TORCH)), "Keep basic supplies");
+                for (var stack : loot) if (gear.contains(stack.getItem())) {
+                    count += stack.getCount();
+                    float remaining = 1F - stack.getDamageValue() / (float) stack.getMaxDamage();
+                    helper.assertTrue(Math.abs(remaining - (rare ? .75F : .50F)) < .02F, "Gear durability");
+                }
+                helper.assertTrue(count <= 1, "No duplicate gear");
+                total += count;
+            }
+            helper.assertTrue(rare ? total == 500 : total > 40 && total < 110, "Gear frequency: " + total);
+        }
+        var chance = com.prtsnote.airdrop.config.AirdropConfig.RARE_CHANCE;
+        int original = chance.get();
+        try {
+            for (String name : java.util.List.of("tools", "treasure", "mineral", "food")) {
+                var type = AirdropTypes.all().get(new ResourceLocation("airdrop_supply_drops:" + name));
+                chance.set(100);
+                var drop = com.prtsnote.airdrop.registry.ModEntities.FALLING_AIRDROP.get().create(level);
+                helper.assertTrue(drop.prepare(type) && drop.appearance().equals(type.rare().appearance()), "Rare " + name);
+                var saved = drop.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                chance.set(0);
+                var copy = com.prtsnote.airdrop.registry.ModEntities.FALLING_AIRDROP.get().create(level);
+                copy.load(saved);
+                var after = copy.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                helper.assertTrue(copy.appearance().equals(drop.appearance()) && saved.get("title").equals(after.get("title"))
+                        && saved.get("Items").equals(after.get("Items")), "Frozen cargo changed");
+                helper.assertTrue(type.roll(level.random).appearance().equals(type.appearance()), "Normal " + name);
+            }
+        } finally {
+            chance.set(original);
+        }
+        helper.succeed();
+    }
+
     private static AirdropCrateBlockEntity crate(GameTestHelper helper) {
         helper.setBlock(POS.below(), Blocks.STONE);
         var type = AirdropTypes.all().get(new ResourceLocation("airdrop_supply_drops:mineral"));
@@ -75,7 +169,8 @@ public final class AirdropGameTests {
         helper.assertTrue(AirdropServer.placeCrate(helper.getLevel(), helper.absolutePos(POS), type), "Food crate must place");
         var crate = (AirdropCrateBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(POS));
         helper.assertTrue(crate.getBlockState().getValue(com.prtsnote.airdrop.world.block.AirdropCrateBlock.FOOD), "Food appearance must be applied");
-        helper.assertTrue(!crate.isEmpty() && crate.getDisplayName().equals(type.name()), "Food crate must have loot and its own title");
+        helper.assertTrue(!crate.isEmpty() && crate.getDisplayName().equals(
+                type.cargo(crate.appearance().equals(type.rare().appearance())).name()), "Food crate must have loot and its own title");
         var table = helper.getLevel().getServer().getLootData().getLootTable(type.lootTable());
         var params = new LootParams.Builder(helper.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
                 .create(LootContextParamSets.CHEST);

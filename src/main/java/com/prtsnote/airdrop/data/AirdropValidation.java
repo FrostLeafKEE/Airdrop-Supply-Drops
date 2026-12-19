@@ -25,6 +25,7 @@ public final class AirdropValidation {
         }
         if (type.isEntity()) type.payload().validate();
         else loot(server, type.lootTable(), new HashSet<>(), new HashSet<>());
+        if (type.rare() != null) loot(server, type.rare().lootTable(), new HashSet<>(), new HashSet<>());
     }
 
     public static void validateDimensions(MinecraftServer server, java.util.List<? extends String> rules, String path) {

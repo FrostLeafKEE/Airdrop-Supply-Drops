@@ -32,7 +32,8 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void onParticles(net.minecraftforge.client.event.RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(com.prtsnote.airdrop.registry.ModParticles.RED_SMOKE.get(), sprites ->
-                (options, level, x, y, z, dx, dy, dz) -> new RedSmokeParticle(level, x, y, z, sprites, options));
+                (options, level, x, y, z, dx, dy, dz) -> com.prtsnote.airdrop.config.AirdropClientConfig.emitSmoke()
+                        ? new RedSmokeParticle(level, x, y, z, sprites, options) : null);
     }
 
     @SubscribeEvent
@@ -47,7 +48,7 @@ public final class ClientModEvents {
     public static void onCreativeTabs(net.minecraftforge.event.BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() != net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES) return;
         event.accept(com.prtsnote.airdrop.world.item.SignalTubeItem.randomStack());
-        for (String type : new String[]{"mineral", "food"}) {
+        for (String type : new String[]{"mineral", "food", "tools", "treasure"}) {
             event.accept(com.prtsnote.airdrop.world.item.SignalTubeItem.boundStack(
                     new net.minecraft.resources.ResourceLocation("airdrop_supply_drops", type),
                     net.minecraft.network.chat.Component.translatable("airdrop_supply_drops.type." + type)));

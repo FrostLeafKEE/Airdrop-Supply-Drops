@@ -15,8 +15,35 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class AirdropTypes extends SimpleJsonResourceReloadListener {
+    /** A delivery freezes this choice into the existing title, appearance and stack snapshot. */
+    public record Cargo(Component name, ResourceLocation lootTable, ResourceLocation appearance) {}
+    public record Rare(ResourceLocation lootTable, ResourceLocation appearance) {
+        static Rare parse(JsonObject json) {
+            var rare = GsonHelper.getAsJsonObject(json, "rare");
+            AirdropRules.fields(rare, java.util.Set.of("loot_table", "appearance"), "rare");
+            return new Rare(new ResourceLocation(GsonHelper.getAsString(rare, "loot_table")),
+                    AirdropAppearance.parse(GsonHelper.getAsString(rare, "appearance")));
+        }
+    }
+
     public record Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
-                       AirdropRules.Conditions conditions, AirdropRules.Overrides settings, EntityAirdropPayload payload) {
+                       AirdropRules.Conditions conditions, AirdropRules.Overrides settings, EntityAirdropPayload payload, Rare rare) {
+        public Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
+                    AirdropRules.Conditions conditions, AirdropRules.Overrides settings, EntityAirdropPayload payload) {
+            this(id, name, weight, lootTable, appearance, conditions, settings, payload, null);
+        }
+
+        public Cargo roll(net.minecraft.util.RandomSource random) {
+            if (rare == null) return new Cargo(name, lootTable, appearance);
+            return cargo(random.nextInt(100) < com.prtsnote.airdrop.config.AirdropConfig.RARE_CHANCE.get());
+        }
+
+        public Cargo cargo(boolean upgraded) {
+            if (!upgraded || rare == null) return new Cargo(name, lootTable, appearance);
+            return new Cargo(Component.translatable("airdrop_supply_drops.quality.rare", name)
+                    .withStyle(net.minecraft.ChatFormatting.BLUE), rare.lootTable(), rare.appearance());
+        }
+
         public Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
                     AirdropRules.Conditions conditions, AirdropRules.Overrides settings) {
             this(id, name, weight, lootTable, appearance, conditions, settings, null);
@@ -53,13 +80,14 @@ public final class AirdropTypes extends SimpleJsonResourceReloadListener {
 
     public static Type parse(ResourceLocation id, JsonObject json) {
         AirdropRules.fields(json, java.util.Set.of("schema_version", "display_name", "weight", "loot_table", "appearance",
-                "conditions", "settings", "required_mods", "payload"), "type");
+                "conditions", "settings", "rare", "required_mods", "payload"), "type");
         if (integer(json, "schema_version") != 1) {
             throw new IllegalArgumentException("Unsupported schema_version");
         }
         int weight = integer(json, "weight");
         if (weight < 1 || weight > 1000000) throw new IllegalArgumentException("weight must be 1..1000000");
         EntityAirdropPayload payload = json.has("payload") ? EntityAirdropPayload.parse(GsonHelper.getAsJsonObject(json, "payload")) : null;
+        if (payload != null && json.has("rare")) throw new IllegalArgumentException("rare: only crates support quality");
         if (payload != null && json.has("loot_table")) throw new IllegalArgumentException("loot_table: entity payload must not also specify a loot table");
         ResourceLocation appearance = AirdropAppearance.parse(payload == null ? GsonHelper.getAsString(json, "appearance")
                 : GsonHelper.getAsString(json, "appearance", "mineral"));
@@ -67,7 +95,8 @@ public final class AirdropTypes extends SimpleJsonResourceReloadListener {
         if (name == null) throw new IllegalArgumentException("Missing display_name");
         return new Type(id, name, weight, payload == null ? new ResourceLocation(GsonHelper.getAsString(json, "loot_table")) : null, appearance,
                 AirdropRules.conditions(json.has("conditions") ? GsonHelper.getAsJsonObject(json, "conditions") : new JsonObject()),
-                AirdropRules.overrides(json.has("settings") ? GsonHelper.getAsJsonObject(json, "settings") : new JsonObject()), payload);
+                AirdropRules.overrides(json.has("settings") ? GsonHelper.getAsJsonObject(json, "settings") : new JsonObject()), payload,
+                json.has("rare") ? Rare.parse(json) : null);
     }
 
     public static boolean requirementsMet(JsonObject json) {

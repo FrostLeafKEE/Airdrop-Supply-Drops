@@ -13,12 +13,30 @@ public final class AirdropConfig {
             .define("enabled", true);
 
     public static final ForgeConfigSpec.IntValue INTERVAL_MIN_SECONDS = BUILDER
-            .comment("Minimum interval between automatic delivery starts in seconds. Only one aircraft may be in flight; landed crates do not count. Changing either interval resets the next check.")
+            .comment("Minimum interval between automatic delivery starts in seconds. Changing either interval resets the next check.")
             .defineInRange("interval_min_seconds", 1200, 1, Integer.MAX_VALUE);
 
     public static final ForgeConfigSpec.IntValue INTERVAL_MAX_SECONDS = BUILDER
             .comment("Maximum automatic event interval in seconds. Set equal to interval_min_seconds for a fixed interval.")
             .defineInRange("interval_max_seconds", 1800, 1, Integer.MAX_VALUE);
+
+    public enum Broadcast { OFF, TARGET, DIMENSION, SERVER }
+
+    public static final ForgeConfigSpec.EnumValue<Broadcast> BROADCAST = BUILDER
+            .comment("Who receives new flight notices. SERVER includes other dimensions.")
+            .defineEnum("broadcast_scope", Broadcast.TARGET);
+    public static final ForgeConfigSpec.BooleanValue SHOW_DIRECTION = BUILDER
+            .comment("Show each recipient the compass direction to the landing site in their own dimension.")
+            .define("show_direction", true);
+    public static final ForgeConfigSpec.BooleanValue SHOW_COORDINATES = BUILDER
+            .comment("Include the exact landing block in flight notices.")
+            .define("show_coordinates", false);
+    public static final ForgeConfigSpec.BooleanValue PER_DIMENSION = BUILDER
+            .comment("Run separate automatic timers for allowed dimensions. Each uses the same interval range.")
+            .define("per_dimension_scheduling", false);
+    public static final ForgeConfigSpec.IntValue MAX_AIRCRAFT = BUILDER
+            .comment("Server-wide aircraft limit shared by automatic, command and signal tube flights.")
+            .defineInRange("max_concurrent_aircraft", 1, 1, 16);
 
     public static final ForgeConfigSpec.IntValue MIN_DROP_DISTANCE = BUILDER
             .comment("Minimum horizontal distance from the selected player to the drop point.")
@@ -34,12 +52,26 @@ public final class AirdropConfig {
             .comment("Aircraft and cargo release height in blocks above the landing point. Reduced near the dimension's build ceiling. Applies to new deliveries.")
             .defineInRange("aircraft_height", DEFAULT_AIRCRAFT_HEIGHT, MIN_AIRCRAFT_HEIGHT, 512);
 
+    public static final ForgeConfigSpec.IntValue RARE_CHANCE = BUILDER
+            .comment("Chance per crate of using its rare variant. Types without a rare definition are unchanged.")
+            .defineInRange("rare_chance_percent", 10, 0, 100);
+
+    public static final ForgeConfigSpec.BooleanValue PREFER_SURFACE_PLAYERS = BUILDER
+            .comment("Prefer players close to the surface for automatic events. Fall back to all eligible players.")
+            .define("prefer_surface_players", true);
+    public static final ForgeConfigSpec.BooleanValue AVOID_STEEP_TERRAIN = BUILDER
+            .comment("Prefer sites with at most two blocks of relief within two blocks. Fall back to safe sites.")
+            .define("avoid_steep_terrain", true);
+    public static final ForgeConfigSpec.BooleanValue ALLOW_LAVA_LANDING = BUILDER
+            .comment("Allow lava when selecting crate landing sites. Liquid landing must also be enabled.")
+            .define("allow_lava_landing", false);
+
     public static final ForgeConfigSpec.BooleanValue ALLOW_LIQUID_LANDING = BUILDER
             .comment("Allow crates to land above liquid surfaces without replacing the liquid.")
             .define("allow_liquid_landing", true);
 
     public static final ForgeConfigSpec.ConfigValue<String> SMOKE_COLOR = BUILDER
-            .comment("Smoke color for all supply crates, as a hexadecimal RGB color (#RRGGBB). Sent by the server with each particle.")
+            .comment("Fallback smoke color for supply crates without an override, as a hexadecimal RGB color (#RRGGBB). Sent by the server with each particle.")
             .define("smoke_color", "#FF0000", value -> value instanceof String color && color.matches("#[0-9a-fA-F]{6}"));
 
     public static final ForgeConfigSpec.BooleanValue AIRBORNE_SMOKE_ENABLED = BUILDER

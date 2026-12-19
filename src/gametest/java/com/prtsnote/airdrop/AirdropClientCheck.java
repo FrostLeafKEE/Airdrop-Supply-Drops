@@ -2,6 +2,8 @@ package com.prtsnote.airdrop;
 
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.logging.LogUtils;
+import com.prtsnote.airdrop.world.entity.AircraftAppearance;
+import com.prtsnote.airdrop.config.AirdropClientConfig;
 import com.mojang.math.Axis;
 import com.prtsnote.airdrop.registry.ModBlocks;
 import com.prtsnote.airdrop.world.block.AirdropCrateBlock;
@@ -21,6 +23,32 @@ import net.minecraftforge.fml.common.Mod;
 /** Opt-in development-only client model check. Never packaged into the mod. */
 @Mod.EventBusSubscriber(modid = "airdrop_supply_drops", value = Dist.CLIENT)
 public final class AirdropClientCheck {
+    private static void checkVisualSettings() {
+        var near = AircraftAppearance.bodyAt(127 * 127, true);
+        var medium = AircraftAppearance.bodyAt(128 * 128, true);
+        var far = AircraftAppearance.bodyAt(256 * 256, true);
+        int full = near.stream().mapToInt(part -> part.faces().size()).sum();
+        int mid = medium.stream().mapToInt(part -> part.faces().size()).sum();
+        int low = far.stream().mapToInt(part -> part.faces().size()).sum();
+        if (near != AircraftAppearance.BODY || AircraftAppearance.bodyAt(300 * 300, false) != near
+                || full <= mid || mid <= low || low == 0) throw new IllegalStateException("Invalid aircraft LOD");
+        int[] sizes = {0, 1, 3, 6};
+        for (var quality : AirdropClientConfig.SmokeQuality.values()) {
+            long count = java.util.stream.IntStream.range(0, 6).filter(quality::accepts).count();
+            if (count != sizes[quality.ordinal()]) throw new IllegalStateException("Smoke sampling " + quality);
+        }
+        var original = AirdropClientConfig.SMOKE_QUALITY.get();
+        try {
+            AirdropClientConfig.SMOKE_QUALITY.set(AirdropClientConfig.SmokeQuality.OFF);
+            if (AirdropClientConfig.emitSmoke()) throw new IllegalStateException("Smoke still enabled");
+            AirdropClientConfig.SMOKE_QUALITY.set(AirdropClientConfig.SmokeQuality.HIGH);
+            if (!AirdropClientConfig.emitSmoke()) throw new IllegalStateException("Smoke disabled");
+        } finally {
+            AirdropClientConfig.SMOKE_QUALITY.set(original);
+        }
+        LogUtils.getLogger().info("AIRDROP_VISUAL_SETTINGS_PASSED body quads {}/{}/{}", full, mid, low);
+    }
+
     private static Preview preview;
     private static boolean finished;
     private static boolean reloading;
@@ -50,6 +78,7 @@ public final class AirdropClientCheck {
                     }
                 }
                 checkParachute(client);
+                checkVisualSettings();
                 checkAppearances(client);
                 var signal = client.getItemRenderer().getModel(com.prtsnote.airdrop.world.item.SignalTubeItem.randomStack(), null, null, 0);
                 var signalQuads = signal.getQuads(null, null, RandomSource.create(0));
@@ -136,6 +165,23 @@ public final class AirdropClientCheck {
         var state = ModBlocks.AIRDROP_CRATE.get().defaultBlockState();
         var wrapper = client.getBlockRenderer().getBlockModel(state);
         if (!(wrapper instanceof com.prtsnote.airdrop.client.AirdropCrateModel)) throw new IllegalStateException("Chunk crate model has no ID selector");
+        for (String kind : java.util.List.of("tools", "treasure", "food", "mineral")) {
+            var rare = new net.minecraft.resources.ResourceLocation("airdrop_supply_drops:rare/" + kind);
+            if (resources.definition(rare) == null || resources.crate(rare).getQuads(null, null, RandomSource.create(0))
+                    .stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("lapis_block"))) {
+                throw new IllegalStateException("Missing rare trim: " + rare);
+            }
+        }
+        for (String kind : java.util.List.of("tools", "treasure")) {
+            var id = new net.minecraft.resources.ResourceLocation("airdrop_supply_drops:" + kind);
+            var data = net.minecraftforge.client.model.data.ModelData.builder()
+                    .with(com.prtsnote.airdrop.data.AirdropAppearance.MODEL_PROPERTY, id).build();
+            var quads = wrapper.getQuads(state, null, RandomSource.create(0), data, null);
+            if (resources.definition(id) == null || quads.size() != resources.crate(id).getQuads(null, null, RandomSource.create(0)).size()
+                    || quads.stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("quartz_block_top"))) {
+                throw new IllegalStateException("Missing specialty crate inlay: " + id);
+            }
+        }
         for (var id : java.util.List.of(mineral, food, military, medical)) {
             var data = net.minecraftforge.client.model.data.ModelData.builder()
                     .with(com.prtsnote.airdrop.data.AirdropAppearance.MODEL_PROPERTY, id).build();
@@ -217,13 +263,16 @@ public final class AirdropClientCheck {
                 pose.mulPose(Axis.YP.rotationDegrees(-35));
                 pose.translate(-0.5, 0, -0.5);
                 Lighting.setupFor3DItems();
-                if (stage == 1) renderer.renderCrate(new net.minecraft.resources.ResourceLocation(food ? "example_airdrops:medical" : "example_airdrops:military"),
+                if (stage >= 2) renderer.renderCrate(new net.minecraft.resources.ResourceLocation("airdrop_supply_drops:" +
+                        (food ? "rare/" : "") + (stage == 2 ? "treasure" : "tools")), pose, graphics.bufferSource(), 15728880);
+                else if (stage == 1) renderer.renderCrate(new net.minecraft.resources.ResourceLocation(food ? "example_airdrops:medical" : "example_airdrops:military"),
                         pose, graphics.bufferSource(), 15728880);
                 else minecraft.getBlockRenderer().renderSingleBlock(ModBlocks.AIRDROP_CRATE.get().defaultBlockState()
                         .setValue(AirdropCrateBlock.FOOD, food), pose, graphics.bufferSource(), 15728880, OverlayTexture.NO_OVERLAY);
                 graphics.flush();
                 pose.popPose();
-                graphics.drawCenteredString(font, stage == 1 ? (food ? "CUSTOM B" : "CUSTOM A") : (food ? "FOOD" : "MINERALS"),
+                graphics.drawCenteredString(font, stage >= 2 ? ((food ? "RARE " : "") + (stage == 2 ? "TREASURE" : "TOOLS"))
+                        : stage == 1 ? (food ? "CUSTOM B" : "CUSTOM A") : (food ? "FOOD" : "MINERALS"),
                         x, (int) (height * 0.68), food ? 0xFFAE57 : 0x79AFFF);
             }
             for (int index = 0; index < 2; index++) {
