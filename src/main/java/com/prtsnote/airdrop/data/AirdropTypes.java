@@ -17,8 +17,35 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class AirdropTypes extends SimpleJsonResourceReloadListener {
+    /** A delivery freezes this choice into the existing title, appearance and stack snapshot. */
+    public record Cargo(Component name, ResourceLocation lootTable, ResourceLocation appearance) {}
+    public record Rare(ResourceLocation lootTable, ResourceLocation appearance) {
+        static Rare parse(JsonObject json) {
+            var rare = GsonHelper.getAsJsonObject(json, "rare");
+            AirdropRules.fields(rare, java.util.Set.of("loot_table", "appearance"), "rare");
+            return new Rare(ResourceLocation.parse(GsonHelper.getAsString(rare, "loot_table")),
+                    AirdropAppearance.parse(GsonHelper.getAsString(rare, "appearance")));
+        }
+    }
+
     public record Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
-                       AirdropRules.Conditions conditions, AirdropRules.Overrides settings) {}
+                       AirdropRules.Conditions conditions, AirdropRules.Overrides settings, Rare rare) {
+        public Type(ResourceLocation id, Component name, int weight, ResourceLocation lootTable, ResourceLocation appearance,
+                    AirdropRules.Conditions conditions, AirdropRules.Overrides settings) {
+            this(id, name, weight, lootTable, appearance, conditions, settings, null);
+        }
+
+        public Cargo roll(net.minecraft.util.RandomSource random) {
+            if (rare == null) return new Cargo(name, lootTable, appearance);
+            return cargo(random.nextInt(100) < com.prtsnote.airdrop.config.AirdropConfig.RARE_CHANCE.get());
+        }
+
+        public Cargo cargo(boolean upgraded) {
+            if (!upgraded || rare == null) return new Cargo(name, lootTable, appearance);
+            return new Cargo(Component.translatable("airdrop_supply_drops.quality.rare", name)
+                    .withStyle(net.minecraft.ChatFormatting.BLUE), rare.lootTable(), rare.appearance());
+        }
+    }
     private static Map<ResourceLocation, Type> types = Map.of();
     private static Map<ResourceLocation, Type> candidates = Map.of();
     private static java.util.List<String> parseErrors = java.util.List.of();
@@ -45,7 +72,7 @@ public final class AirdropTypes extends SimpleJsonResourceReloadListener {
 
     public static Type parse(ResourceLocation id, JsonObject json) {
         AirdropRules.fields(json, java.util.Set.of("schema_version", "display_name", "weight", "loot_table", "appearance",
-                "conditions", "settings", "required_mods"), "type");
+                "conditions", "settings", "rare", "required_mods"), "type");
         if (integer(json, "schema_version") != 1) {
             throw new IllegalArgumentException("Unsupported schema_version");
         }
@@ -56,7 +83,8 @@ public final class AirdropTypes extends SimpleJsonResourceReloadListener {
                 .result().orElseThrow(() -> new IllegalArgumentException("Invalid display_name"));
         return new Type(id, name, weight, ResourceLocation.parse(GsonHelper.getAsString(json, "loot_table")), appearance,
                 AirdropRules.conditions(json.has("conditions") ? GsonHelper.getAsJsonObject(json, "conditions") : new JsonObject()),
-                AirdropRules.overrides(json.has("settings") ? GsonHelper.getAsJsonObject(json, "settings") : new JsonObject()));
+                AirdropRules.overrides(json.has("settings") ? GsonHelper.getAsJsonObject(json, "settings") : new JsonObject()),
+                json.has("rare") ? Rare.parse(json) : null);
     }
 
     public static boolean requirementsMet(JsonObject json) {

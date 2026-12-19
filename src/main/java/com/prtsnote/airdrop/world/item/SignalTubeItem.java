@@ -83,7 +83,7 @@ public final class SignalTubeItem extends Item {
         if (!(player instanceof ServerPlayer serverPlayer) || !player.isAlive() || player.isSpectator()
                 || player.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.fail(stack);
         var manager = AirdropEvents.get(serverPlayer.serverLevel().getServer());
-        if (manager.hasFlightInProgress(serverPlayer.serverLevel().getServer())) {
+        if (manager.atCapacity(serverPlayer.serverLevel().getServer())) {
             return failure(serverPlayer, stack, "message.airdrop_supply_drops.limit_reached");
         }
         if (!AirdropConfig.isDimensionAllowed(serverPlayer.serverLevel())) {
@@ -104,6 +104,7 @@ public final class SignalTubeItem extends Item {
             flare.discard();
             return failure(serverPlayer, stack, "message.airdrop_supply_drops.start_failed");
         }
+        com.prtsnote.airdrop.server.FlightNotice.send(serverPlayer.serverLevel(), serverPlayer, ground);
         if (!player.getAbilities().instabuild) stack.shrink(1);
         player.getCooldowns().addCooldown(this, 20);
         player.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(this));

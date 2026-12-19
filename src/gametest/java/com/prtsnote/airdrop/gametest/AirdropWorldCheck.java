@@ -26,9 +26,12 @@ import net.minecraftforge.fml.common.Mod;
 public final class AirdropWorldCheck {
     private static boolean opening, prepared;
     private static volatile boolean finished;
-    private static int ticks, pictures;
+    private static int ticks, pictures, landingTicks;
     private static volatile String failure;
     private static volatile boolean landed;
+    private static volatile java.util.UUID primaryPlane, primaryCargo;
+    private static final BlockPos SECOND = new BlockPos(4, 180, -4);
+    private static boolean twoPlanes, twoDrops;
     private static java.util.UUID eventId;
     private static AircraftEngineSound engine;
     private static int flareSounds, parachuteSounds, landingSounds;
@@ -58,22 +61,41 @@ public final class AirdropWorldCheck {
                     level.setBlockAndUpdate(GROUND.offset(x, -1, z), Blocks.STONE.defaultBlockState());
                 }
                 for (int y = 0; y <= 64; y++) level.setBlockAndUpdate(GROUND.above(y), Blocks.AIR.defaultBlockState());
+                for (int y = 0; y <= 64; y++) level.setBlockAndUpdate(SECOND.above(y), Blocks.AIR.defaultBlockState());
                 var player = server.getPlayerList().getPlayers().get(0);
                 player.setGameMode(GameType.SPECTATOR);
                 player.teleportTo(level, 15, 245, 15, 0, 0);
-                eventId = manager.begin(level, GROUND, AirdropTypes.all().get(ResourceLocation.parse("airdrop_supply_drops:mineral")));
+                eventId = manager.begin(level, GROUND, AirdropTypes.all().get(ResourceLocation.parse("airdrop_supply_drops:tools")));
                 if (eventId == null) throw new IllegalStateException("Cannot start preview event");
+                primaryPlane = manager.find(eventId).planeId;
+                primaryCargo = manager.find(eventId).dropId();
+                com.prtsnote.airdrop.server.FlightNotice.send(level, player, GROUND);
+                var cap = com.prtsnote.airdrop.config.AirdropConfig.MAX_AIRCRAFT;
+                int original = cap.get();
+                try {
+                    cap.set(2);
+                    if (manager.begin(level, SECOND, AirdropTypes.all().get(ResourceLocation.parse("airdrop_supply_drops:food"))) == null) {
+                        throw new IllegalStateException("Second aircraft failed to dispatch");
+                    }
+                } finally {
+                    cap.set(original);
+                }
                 prepared = true;
             }
             var event = manager.find(eventId);
-            if (event == null) throw new IllegalStateException("Preview event vanished");
+            // The server retires the event after both cargo and aircraft finish.
+            if (event == null) {
+                if (level.getBlockEntity(GROUND) == null || level.getBlockEntity(SECOND) == null) throw new IllegalStateException("Preview event vanished before delivery");
+                landed = true;
+                return;
+            }
             long age = AirdropEvents.now(server) - event.started;
             if (age == AirdropEvents.RELEASE_TICK - 35) {
                 var camera = AirdropPlane.visualPosition(event, AirdropEvents.RELEASE_TICK - 30).add(14, 6, 14);
                 server.getPlayerList().getPlayers().get(0).teleportTo(level, camera.x, camera.y, camera.z, 0, 0);
             }
             if (age == AirdropEvents.RELEASE_TICK - 5) server.getPlayerList().getPlayers().get(0).teleportTo(level, 8, 244, 8, 0, 0);
-            if (age == AirdropEvents.RELEASE_TICK + 210) server.getPlayerList().getPlayers().get(0).teleportTo(level, 4, 183, 4, 0, 0);
+            if (age == AirdropEvents.RELEASE_TICK + 210) server.getPlayerList().getPlayers().get(0).teleportTo(level, 9, 185, 5, 0, 0);
             if (age >= AirdropEvents.RELEASE_TICK + 560) {
                 if (event.stage != AirdropEvents.Stage.LANDED || level.getBlockEntity(GROUND) == null) {
                     throw new IllegalStateException("Crate did not land");
@@ -109,26 +131,44 @@ public final class AirdropWorldCheck {
             Vec3 target = Vec3.atCenterOf(GROUND);
             AirdropPlane plane = null;
             FallingAirdrop drop = null;
+            int planes = 0, drops = 0;
             for (var entity : client.level.entitiesForRendering()) {
-                if (entity instanceof AirdropPlane found) plane = found;
-                if (entity instanceof FallingAirdrop found) drop = found;
+                if (entity instanceof AirdropPlane found) {
+                    planes++;
+                    if (found.getUUID().equals(primaryPlane)) plane = found;
+                }
+                if (entity instanceof FallingAirdrop found) {
+                    drops++;
+                    if (found.getUUID().equals(primaryCargo)) drop = found;
+                }
             }
+            twoPlanes |= planes >= 2;
+            twoDrops |= drops >= 2;
             if (drop != null) target = drop.position().add(0, 1.5, 0);
-            else if (plane != null) target = plane.visualPosition();
+            else if (pictures < 2 && plane != null) target = plane.visualPosition();
+            else if (pictures == 2 && client.level.getBlockEntity(GROUND) != null) {
+                target = target.add(2, 1, -2);
+                landingTicks++;
+                if (landingTicks == 6) snapshot(client, "airdrop-folding");
+                if (landingTicks == 16) snapshot(client, "airdrop-fading");
+            }
             client.player.lookAt(EntityAnchorArgument.Anchor.EYES, target);
             if (pictures == 0 && plane != null && plane.flightAge() >= AirdropEvents.RELEASE_TICK - 30 && plane.flightAge() < AirdropEvents.RELEASE_TICK) {
                 snapshot(client, "airdrop-flight"); pictures++;
             } else if (pictures == 1 && drop != null && drop.deploymentTicks() >= 30) {
                 snapshot(client, "airdrop-descent"); pictures++;
             }
-            if (landed) {
+            if (landed && landingTicks >= 36) {
                 if (pictures != 2) throw new IllegalStateException("Missing flight/descent screenshots");
                 if (engine == null || !engine.isStopped()) throw new IllegalStateException("Aircraft engine did not start or stop");
-                if (flareSounds != 3 || parachuteSounds != 1 || landingSounds != 1) {
+                if (!twoPlanes || !twoDrops || client.level.getBlockEntity(SECOND) == null) {
+                    throw new IllegalStateException("Two simultaneous flights were not observed: " + twoPlanes + "/" + twoDrops);
+                }
+                if (flareSounds != 6 || parachuteSounds != 2 || landingSounds != 2) {
                     throw new IllegalStateException("Unexpected sound counts: " + flareSounds + "/" + parachuteSounds + "/" + landingSounds);
                 }
                 snapshot(client, "airdrop-landed");
-                LogUtils.getLogger().info("AIRDROP_WORLD_CHECK_PASSED: sounds resolve; flight, descent and landing rendered; engine stopped after departure");
+                LogUtils.getLogger().info("AIRDROP_WORLD_CHECK_PASSED: two aircraft, two drops, two landed crates, sounds resolve; flight, descent and landing rendered; engine stopped after departure");
                 finished = true;
                 client.stop();
             }

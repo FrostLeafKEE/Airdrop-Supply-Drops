@@ -37,7 +37,13 @@ public final class AircraftEngineSound extends AbstractTickableSoundInstance {
             volume = 0;
             return;
         }
-        double distance = client.getCameraEntity().position().distanceTo(position);
+        var listener = client.getCameraEntity().position().subtract(position);
+        double distance = listener.length();
+        // Project the aircraft's 20 blocks/s onto the line of sight, smoothing the overhead crossing.
+        double heading = Math.toRadians(plane.heading());
+        double closingSpeed = 20 * (listener.x * Math.sin(heading) + listener.z * Math.cos(heading))
+                / Math.max(8, distance);
+        pitch += .2F * ((float) (343 / (343 - closingSpeed)) - pitch);
         float proximity = (float) Math.max(0, 1 - distance / 384.0);
         volume = 0.8F * proximity * proximity;
     }

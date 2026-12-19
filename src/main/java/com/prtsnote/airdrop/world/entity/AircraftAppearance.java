@@ -19,6 +19,52 @@ public final class AircraftAppearance {
             {-3.5F, 2.0F, 1.8F, 0}, {2.6F, 2.4F, 2.1F, 0}, {4.2F, 2.05F, 1.8F, 0},
             {5.5F, 1.4F, 1.1F, -0.15F}, {6.1F, 0.6F, 0.6F, -0.12F}};
     public static final List<Part> BODY = body();
+    public static final List<Part> PORT_DOOR = door(1), STARBOARD_DOOR = door(-1);
+
+    // Keep the silhouette and engine locations at all distances. Far hulls have a closed belly.
+    public static final List<Part> MEDIUM_BODY = simplifiedBody(false);
+    public static final List<Part> FAR_BODY = simplifiedBody(true);
+    public static final List<Part> SIMPLE_PROPELLER = List.of(
+            box(Material.RUBBER, -1.55F, -.10F, -.035F, 3.10F, .20F, .07F),
+            box(Material.RUBBER, -.10F, -1.55F, -.035F, .20F, 3.10F, .07F));
+
+    public static List<Part> bodyAt(double distanceSquared, boolean lod) {
+        if (!lod || distanceSquared < 128 * 128) return BODY;
+        return distanceSquared < 256 * 256 ? MEDIUM_BODY : FAR_BODY;
+    }
+
+    private static List<Part> simplifiedBody(boolean far) {
+        var parts = new ArrayList<Part>();
+        parts.add(tube(Material.BODY, 0, far
+                ? new float[][] {FUSELAGE[0], FUSELAGE[2], FUSELAGE[3], FUSELAGE[6]}
+                : FUSELAGE.clone()));
+        if (!far) {
+            for (int edge = 3; edge <= 5; edge++) cockpitWindow(parts, 4, edge, .04F, .96F, .045F, .79F);
+        }
+        for (int side : new int[]{-1, 1}) {
+            parts.add(wing(Material.FRAME, side, 1.05F, 8.96F, .40F, .67F, 2.4F, -1.4F, .7F, -1.1F, .22F, .12F));
+            parts.add(wing(Material.FRAME, side, .22F, 3.8F, .68F, 1.02F, -5.1F, -7F, -5.8F, -7.1F, .18F, .09F));
+            parts.add(box(Material.BODY, side * ENGINE_X - .52F, ENGINE_Y - .55F, -1.32F, 1.04F, 1.1F, 4.70F));
+        }
+        parts.add(fin());
+        return List.copyOf(parts);
+    }
+
+    private static List<Part> door(int side) {
+        var parts = new ArrayList<Part>();
+        float x = side > 0 ? 0 : -.72F;
+        parts.add(box(Material.FRAME, x, -1.01F, -3.5F, .72F, .12F, 4.27F));
+        for (int rib = 0; rib < 6; rib++) {
+            parts.add(box(Material.RUBBER, x + .04F, -1.04F, -3.23F + rib * .73F, .64F, .035F, .065F));
+        }
+        return List.copyOf(parts);
+    }
+
+    public static float doorOpening(double relativeTick) {
+        float t = (float) Math.max(0, Math.min(1, Math.min((relativeTick + 44) / 30, (42 - relativeTick) / 30)));
+        return t * t * (3 - 2 * t);
+    }
+
     public static final List<Part> PROPELLER = propeller();
     public static final List<Lamp> LAMPS = List.of(
             new Lamp("port_navigation", new Point(9.16F, 0.70F, -0.43F), 0xFF3024, 0.28F, Pattern.NAVIGATION, 0),
@@ -93,8 +139,11 @@ public final class AircraftAppearance {
             parts.add(box(Material.RUBBER, side > 0 ? 8.66F : -8.96F, 0.60F, -1.08F, 0.30F, 0.20F, 0.82F));
         }
         parts.add(fin());
-        parts.add(box(Material.FRAME, -0.70F, -0.965F, -2.8F, 1.4F, 0.055F, 3.2F));
-        for (int rib = 0; rib < 5; rib++) parts.add(box(Material.RUBBER, -0.66F, -0.989F, -2.56F + rib * 0.62F, 1.32F, 0.025F, 0.04F));
+        // Recessed cargo bay with a dark liner and fixed hinge rails.
+        parts.add(box(Material.RUBBER, -.78F, .59F, -3.5F, 1.56F, .08F, 4.27F));
+        for (int side : new int[]{-1, 1}) {
+            parts.add(box(Material.FRAME, side > 0 ? .72F : -.81F, -1.03F, -3.5F, .09F, .21F, 4.27F));
+        }
         parts.add(box(Material.FRAME, -0.045F, 1.01F, -2.4F, 0.09F, 0.44F, 0.31F));
         parts.add(box(Material.FRAME, -0.04F, 0.72F, 2.96F, 0.08F, 0.37F, 0.28F));
         parts.add(box(Material.RUBBER, -0.16F, 1.035F, -0.57F, 0.32F, 0.08F, 0.34F));
@@ -138,7 +187,14 @@ public final class AircraftAppearance {
         for (int edge = 0; edge < 8; edge++) faces.add(quad(centre, previous[(edge + 1) % 8], previous[edge], previous[edge]));
         for (int section = 1; section < sections.length; section++) {
             Point[] next = ring(centreX, sections[section]);
-            for (int edge = 0; edge < 8; edge++) faces.add(quad(previous[edge], previous[(edge + 1) % 8], next[(edge + 1) % 8], next[edge]));
+            for (int edge = 0; edge < 8; edge++) {
+                if (sections == FUSELAGE && section == 3 && edge == 0) {
+                    // Leave the aft 70% of the belly open for the two moving panels.
+                    faces.add(quad(hullPoint(2, 0, 0, .7F, 0), hullPoint(2, 0, 1, .7F, 0), next[1], next[0]));
+                } else {
+                    faces.add(quad(previous[edge], previous[(edge + 1) % 8], next[(edge + 1) % 8], next[edge]));
+                }
+            }
             previous = next;
         }
         centre = p(centreX, sections[sections.length - 1][3], sections[sections.length - 1][0]);

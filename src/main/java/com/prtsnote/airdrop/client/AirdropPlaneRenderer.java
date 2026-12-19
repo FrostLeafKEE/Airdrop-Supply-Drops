@@ -32,15 +32,48 @@ public final class AirdropPlaneRenderer extends EntityRenderer<AirdropPlane> {
                 position.y - Mth.lerp((double) partial,plane.yOld,plane.getY()),
                 position.z - Mth.lerp((double) partial,plane.zOld,plane.getZ()));
         pose.mulPose(Axis.YP.rotationDegrees(plane.heading()));
-        drawParts(AircraftAppearance.BODY, pose, buffers, light);
-        for (float x : new float[]{-AircraftAppearance.ENGINE_X, AircraftAppearance.ENGINE_X}) {
-            pose.pushPose(); pose.translate(x, AircraftAppearance.ENGINE_Y, AircraftAppearance.PROPELLER_Z);
-            pose.mulPose(Axis.ZP.rotationDegrees((float) (visualAge * 45)));
-            drawParts(AircraftAppearance.PROPELLER, pose, buffers, light);
+        var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
+        var body = AircraftAppearance.bodyAt(position.distanceToSqr(camera.getPosition()),
+                com.prtsnote.airdrop.config.AirdropClientConfig.AIRCRAFT_LOD.get());
+        drawParts(body, pose, buffers, light);
+        if (body == AircraftAppearance.BODY) drawBay(plane, visualAge, pose, buffers, light);
+        boolean far = body == AircraftAppearance.FAR_BODY;
+        if (!far) {
+            var propeller = body == AircraftAppearance.BODY ? AircraftAppearance.PROPELLER : AircraftAppearance.SIMPLE_PROPELLER;
+            for (int side = -1; side <= 1; side += 2) {
+                pose.pushPose();
+                pose.translate(side * AircraftAppearance.ENGINE_X, AircraftAppearance.ENGINE_Y, AircraftAppearance.PROPELLER_Z);
+                pose.mulPose(Axis.ZP.rotationDegrees((float) (visualAge * 45)));
+                drawParts(propeller, pose, buffers, light);
+                pose.popPose();
+            }
+        }
+        for (var lamp : AircraftAppearance.LAMPS) drawLamp(lamp, visualAge, plane.heading(), pose, buffers, far);
+        pose.popPose();
+    }
+
+    private static void drawBay(AirdropPlane plane, double visualAge, PoseStack pose, MultiBufferSource buffers, int light) {
+        double release = visualAge - com.prtsnote.airdrop.server.AirdropEvents.RELEASE_TICK;
+        float open = AircraftAppearance.doorOpening(release);
+        for (int side = -1; side <= 1; side += 2) {
+            pose.pushPose();
+            pose.translate(side * .72, -.95, 0);
+            pose.mulPose(Axis.ZP.rotationDegrees(side * 84 * open));
+            pose.translate(-side * .72, .95, 0);
+            drawParts(side > 0 ? AircraftAppearance.PORT_DOOR : AircraftAppearance.STARBOARD_DOOR, pose, buffers, light);
             pose.popPose();
         }
-        for (var lamp : AircraftAppearance.LAMPS) drawLamp(lamp, visualAge, plane.heading(), pose, buffers);
-        pose.popPose();
+        if (release >= -22 && release < 0 && !plane.crateAppearance().isEmpty()) {
+            // Slide along the aircraft axis into the bay, then hand off to the real falling entity.
+            double t = (release + 22) / 22;
+            pose.pushPose();
+            pose.translate(0, -.78 - .2 * t * t, 1.55 * (1 - t * t));
+            pose.mulPose(Axis.YP.rotationDegrees(-plane.heading()));
+            pose.translate(-.5, 0, -.5);
+            FallingAirdropRenderer.drawCrate(com.prtsnote.airdrop.data.AirdropAppearance.saved(
+                    plane.crateAppearance(), false), pose, buffers, light);
+            pose.popPose();
+        }
     }
 
     private static void drawParts(java.util.List<AircraftAppearance.Part> parts, PoseStack pose, MultiBufferSource buffers, int light) {
@@ -56,7 +89,7 @@ public final class AirdropPlaneRenderer extends EntityRenderer<AirdropPlane> {
         }
     }
 
-    private void drawLamp(AircraftAppearance.Lamp lamp, double age, float heading, PoseStack pose, MultiBufferSource buffers) {
+    private void drawLamp(AircraftAppearance.Lamp lamp, double age, float heading, PoseStack pose, MultiBufferSource buffers, boolean far) {
         double intensity = AircraftAppearance.intensity(lamp, age);
         if (intensity <= 0.01) return;
         int r = (lamp.rgb() >> 16) & 255, g = (lamp.rgb() >> 8) & 255, b = lamp.rgb() & 255;
@@ -74,6 +107,10 @@ public final class AirdropPlaneRenderer extends EntityRenderer<AirdropPlane> {
             drawQuad(core, pose, face, (int) (r*intensity),(int) (g*intensity),(int) (b*intensity),alpha,AircraftAppearance.FULL_BRIGHT);
         }
         pose.popPose();
+        if (far) {
+            pose.popPose();
+            return;
+        }
         // Undo the aircraft heading before orienting the soft glow toward the camera.
         pose.mulPose(Axis.YP.rotationDegrees(-heading));
         pose.mulPose(entityRenderDispatcher.cameraOrientation());

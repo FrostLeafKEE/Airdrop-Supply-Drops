@@ -28,6 +28,7 @@ public final class AirdropValidation {
             } else if (!biomes.containsKey(ResourceLocation.parse(biome))) throw new IllegalArgumentException("conditions.biomes: unknown biome " + biome);
         }
         loot(server, type.lootTable(), new HashSet<>(), new HashSet<>());
+        if (type.rare() != null) loot(server, type.rare().lootTable(), new HashSet<>(), new HashSet<>());
     }
 
     public static void validateDimensions(MinecraftServer server, java.util.List<? extends String> rules, String path) {

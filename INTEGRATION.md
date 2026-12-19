@@ -14,7 +14,7 @@ Copy `example_datapack` into `<world>/datapacks/`. Its root must contain `pack.m
 /airdrop_supply_drops spawn example_airdrops:survival
 ```
 
-`crate` places a crate two blocks ahead; `spawn` starts an aircraft event and waits for any current aircraft to depart. Both player-only administrator commands bypass automatic conditions and the global dimension whitelist. Use automatic scheduling to test environmental conditions.
+`crate` places a crate two blocks ahead; `spawn` starts a flight if a slot is free. Both player-only administrator commands bypass automatic conditions and the global dimension whitelist. Use automatic scheduling to test environmental conditions.
 
 ## Define a supply type
 
@@ -52,6 +52,7 @@ Create `data/<namespace>/airdrop_types/<name>.json`. Its ID is `<namespace>:<nam
 | `required_mods` | No | Mod IDs that must all be present. Defaults to `[]`. |
 | `conditions` | No | Conditions for automatic scheduling. |
 | `settings` | No | Per-type overrides. Omitted values inherit global settings. |
+| `rare` | No | Alternate `loot_table` and `appearance` for rare crates. Both fields are required inside this object. |
 
 Unknown fields are rejected to catch spelling mistakes. JSON does not accept comments. Use numbers and booleans without quotation marks.
 
@@ -66,7 +67,7 @@ Unknown fields are rejected to catch spelling mistakes. JSON does not accept com
 
 All supplied fields must match. Conditions use the target player's position and dimension; the landing point can be in a different biome. Weather uses the dimension's global state rather than local precipitation or snow. Types must also satisfy global `allowed_dimensions`.
 
-At each interval the scheduler waits for the current aircraft to depart, selects a living non-spectator player in an allowed dimension, filters types, chooses one by weight, and searches its distance range for a landing point. An overdue check remains pending during a flight. Player/type/placement failure triggers a retry after one minute. Aircraft departure at tick 1000 permits another event, even if older cargo is still descending or crates remain. Landing, emptying or breaking a crate before that tick does not free the flight slot.
+At each interval the scheduler waits for a free aircraft slot, selects a living non-spectator player in an allowed dimension, filters types, chooses one by weight, and searches its distance range for a landing point. An overdue check remains pending at capacity. Player/type/placement failure triggers a retry after one minute. Aircraft departure at tick 1000 permits another event, even if older cargo is still descending or crates remain. Landing, emptying or breaking a crate before that tick does not free the flight slot.
 
 ### Shared dimension groups (1.0.3+)
 
@@ -126,8 +127,31 @@ Set `aircraft_height = 120` at the top level of the server TOML for a flight 120
 | `interval_min_seconds` | `1200` | Minimum interval between automatic delivery starts; positive integer. |
 | `interval_max_seconds` | `1800` | Maximum interval; at least the minimum. Equal values give a fixed interval. |
 | `allowed_dimensions` | `["minecraft:overworld"]` | Dimension IDs or `#dimension` tags eligible for automatic events. |
-| `smoke_color` | `"#FF0000"` | Smoke color for all crates as `#RRGGBB`; selected by the server and sent in each particle packet. |
+| `smoke_color` | `"#FF0000"` | Default smoke color for crates without an override as `#RRGGBB`; selected by the server and sent in each particle packet. |
 | `airborne_smoke_enabled` | `false` | Enable smoke while crates descend. Landed smoke stops when emptied or five minutes after landing. |
+
+### Flight notices and scheduling
+
+Put these options at the top level of `<world>/serverconfig/airdrop_supply_drops-server.toml`, before `[signal_tube]`. These are the defaults.
+
+```toml
+broadcast_scope = "TARGET"
+show_direction = true
+show_coordinates = false
+per_dimension_scheduling = false
+max_concurrent_aircraft = 1
+```
+
+- `broadcast_scope` accepts `OFF`, `TARGET` (selected player or requester), `DIMENSION` (everyone in the destination dimension), or `SERVER` (all players). A successful automatic flight, signal tube or `spawn` command sends one notice. Direct crate placement and restored flights are silent. Operator command feedback and the shooter's action bar are separate.
+- `show_direction` gives each local recipient an eight-way compass bearing from their current block to the landing site. Server-wide notices name the dimension. Players in another dimension receive no bearing. `show_coordinates` adds exact XYZ coordinates independently.
+- `per_dimension_scheduling = true` gives each loaded dimension in `allowed_dimensions` a separate saved deadline using the same interval range. Changing modes or intervals starts fresh timers. Disabled dimensions lose their timers when the allow-list is checked. Empty dimensions retry in one minute. The oldest due timer gets priority when a slot opens. Independent timers can increase total supply frequency.
+- `max_concurrent_aircraft` accepts 1–16 and applies across dimensions. Decreasing it lets active flights finish. Signal tubes and `spawn` fail immediately when full. Pending deliveries reserve their landing footprint until touchdown. Use `/airdrop_supply_drops status` to see slot usage, timers and active events.
+
+### Client performance
+
+Edit `config/airdrop_supply_drops-client.toml` on each client. `aircraft_lod = true` simplifies the aircraft at 128 and 256 blocks. `smoke_quality = "HIGH"` retains the full smoke density. `MEDIUM` averages half the particles, `LOW` averages one sixth, and `OFF` hides supply smoke. Sampling happens before client particle creation. The server still sends smoke packets and controls smoke duration and sound.
+
+### Interval example
 
 For a fixed ten-minute interval:
 
@@ -136,7 +160,7 @@ interval_min_seconds = 600
 interval_max_seconds = 600
 ```
 
-Changing either interval resets the pending check from the time the new config becomes effective. Unchanged interval settings preserve the pending check across restarts. A short interval still cannot overlap aircraft flights; a due check can proceed after departure. These values measure game ticks at 20 ticks per second, so a paused world pauses scheduling.
+Changing either interval resets the pending check from the time the new config becomes effective. Unchanged interval settings preserve the pending check across restarts. A short interval can overlap flights when the configured limit exceeds one. These values measure game ticks at 20 ticks per second, so a paused world pauses scheduling.
 
 For example, green smoke with emission during descent:
 
@@ -155,7 +179,30 @@ The following global defaults can also be overridden in a type's `settings`:
 | --- | --- | --- |
 | `min_drop_distance` | `64` | Horizontal blocks; integer 0–200. |
 | `max_drop_distance` | `150` | Integer 0–200; at least the resolved minimum. |
-| `allow_liquid_landing` | `true` | Land above water, lava, or modded fluids without replacing them. |
+| `allow_liquid_landing` | `true` | Land above fluids without replacing them. Lava site selection also requires the global switch. |
+| `smoke_color` | Inherited | Optional `"#RRGGBB"` value in the type's `settings`. The override is saved with the delivery and survives a reload. Omitting it follows the current server default. |
+
+Four additional top-level server options apply to new deliveries in 1.1.0.
+
+- `rare_chance_percent = 10` sets the chance of a rare variant for eligible types, from 0 (always normal) to 100 (always rare).
+- `prefer_surface_players = true` prefers automatic targets within six blocks of the surface or higher. All eligible players are considered when nobody is near the surface.
+- `avoid_steep_terrain = true` checks relief two blocks away in the four cardinal directions. A valid steep site is kept as a fallback. Vehicle footprint checks are independent.
+- `allow_lava_landing = false` excludes lava from crate site searches. It does not delete existing cargo if the terrain changes.
+
+For example, set `"settings": {"smoke_color": "#45E796"}` in a type to select green smoke. This applies both on the ground and during descent when airborne smoke is enabled. The built-in types are `mineral` (server default), `food` (yellow), `tools` (blue) and `treasure` (purple), all in the `airdrop_supply_drops` namespace. The optional example pack provides its own `example_airdrops:medical`.
+
+To opt a crate into rare quality, add a top-level `rare` object alongside its regular `loot_table` and `appearance`. This example uses the built-in rare tool rewards and model.
+
+```json
+{
+  "rare": {
+    "loot_table": "airdrop_supply_drops:airdrop/rare/tools",
+    "appearance": "airdrop_supply_drops:rare/tools"
+  }
+}
+```
+
+The server rolls quality once when creating the delivery. The result is saved with its cargo. Both variants share the type weight, conditions and smoke settings. The rare loot table defines the entire reward. To add a bonus to an existing table, reference the base table in one pool and put the bonus in a separate pool. Types without `rare` keep their existing behavior.
 
 A narrow distance range or low view distance can prevent finding a landing point. Candidate chunks must already be loaded. If fluid landing is disabled and changed terrain causes contact with fluid during descent, the event and cargo are deleted.
 
@@ -225,7 +272,7 @@ Cargo, display name, appearance, and resolved settings are saved when an event s
 
 ## Check a custom pack
 
-1. Install the example, reload, and validate. Mineral, food, medical, and survival types should be listed without errors.
+1. Install the example, reload, and validate. Check for all four built-in types and the two example types (`example_airdrops:medical` and `example_airdrops:survival`).
 2. Generate a medical crate; check its orange label and supplies. Leave it for more than five minutes: smoke should stop while the crate and supplies remain.
 3. Empty a crate; check that it remains without smoke. Mine a crate normally and with Silk Touch/Fortune: each should yield four oak planks plus remaining supplies, with no crate item.
 4. Reopen singleplayer and unload/reload a crate chunk; verify inventory persistence and that smoke does not get a new five-minute window.

@@ -57,6 +57,10 @@ public final class AirdropEvents extends SavedData {
     private final Map<UUID, ChunkPos> flightTickets = new HashMap<>();
     private final Map<UUID, AirdropPlane> aircraft = new HashMap<>();
     private long nextEventAt;
+    private boolean separateTimers;
+    private long nextDimensionScan;
+    private final Map<ResourceLocation, Long> dimensionTimers = new HashMap<>();
+    public Map<ResourceLocation, Long> dimensionTimers() { return Map.copyOf(dimensionTimers); }
     private long recoveryReadyAt;
     private int scheduledMinSeconds = -1, scheduledMaxSeconds = -1;
 
@@ -69,8 +73,25 @@ public final class AirdropEvents extends SavedData {
     public long nextEventAt() { return nextEventAt; }
     public static long now(MinecraftServer server) { return server.overworld().getGameTime(); }
     public boolean hasFlightInProgress(MinecraftServer server) {
+        return flightCount(server) != 0;
+    }
+    public int flightCount(MinecraftServer server) {
         long time = now(server);
-        return events.values().stream().anyMatch(event -> time - event.started < DEPARTURE_TICK);
+        int active = 0;
+        for (Event event : events.values()) if (time - event.started < DEPARTURE_TICK) active++;
+        return active;
+    }
+    public boolean atCapacity(MinecraftServer server) {
+        return flightCount(server) >= AirdropConfig.MAX_AIRCRAFT.get();
+    }
+
+    // Pending cargo owns its horizontal footprint until touchdown, even after the plane departs.
+    boolean reserved(ServerLevel level, BlockPos ground) {
+        for (Event event : events.values()) {
+            if (event.stage == Stage.LANDED || !event.dimension.equals(level.dimension().location())) continue;
+            if (ground.getX() == event.ground.getX() && ground.getZ() == event.ground.getZ()) return true;
+        }
+        return false;
     }
     private static ServerLevel level(MinecraftServer server, Event event) {
         return server.getLevel(ResourceKey.create(Registries.DIMENSION, event.dimension));
@@ -123,8 +144,35 @@ public final class AirdropEvents extends SavedData {
         return Math.min(AirdropConfig.AIRCRAFT_HEIGHT.get(), availableHeight);
     }
 
+    // Keep the configured altitude. Compare alternate routes only when the original path clips terrain.
+    private static float chooseHeading(ServerLevel level, BlockPos ground, int flightY) {
+        float first = level.random.nextFloat() * 360, best = first;
+        int bestScore = Integer.MAX_VALUE;
+        for (int i = 0; i < 6; i++) {
+            float heading = (first + i * 30) % 360;
+            double dx = Math.sin(Math.toRadians(heading)), dz = Math.cos(Math.toRadians(heading));
+            int score = 0;
+            for (int offset = -RELEASE_TICK; offset <= DEPARTURE_TICK - RELEASE_TICK; offset += 8) {
+                int x = ground.getX() + (int) Math.round(dx * offset);
+                int z = ground.getZ() + (int) Math.round(dz * offset);
+                // Do not generate or ticket chunks just to plan a flight.
+                var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+                if (chunk == null) continue;
+                int top = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15);
+                score += Math.max(0, top + 4 - flightY);
+                if (score >= bestScore) break;
+            }
+            if (score == 0) return heading;
+            if (score < bestScore) {
+                bestScore = score;
+                best = heading;
+            }
+        }
+        return best;
+    }
+
     public UUID begin(ServerLevel level, BlockPos ground, AirdropTypes.Type type) {
-        if (hasFlightInProgress(level.getServer())) return null;
+        if (atCapacity(level.getServer()) || reserved(level, ground)) return null;
         int height = flightHeight(level, ground);
         if (height < AirdropConfig.MIN_AIRCRAFT_HEIGHT) return null;
         FallingAirdrop drop = ModEntities.FALLING_AIRDROP.get().create(level);
@@ -140,7 +188,7 @@ public final class AirdropEvents extends SavedData {
         event.flightY = flightY;
         event.started = now(level.getServer());
         event.deadline = event.started + 12000;
-        event.heading = level.random.nextFloat() * 360;
+        event.heading = chooseHeading(level, ground, flightY);
         event.settings = type.settings().resolve();
         drop.bindEvent(event.id);
         event.cargo = drop.saveWithoutId(new CompoundTag());
@@ -166,6 +214,8 @@ public final class AirdropEvents extends SavedData {
         AirdropPlane plane = ModEntities.PLANE.get().create(level);
         if (plane == null) return;
         plane.setUUID(event.planeId);
+        // The client only needs a model ID. Never send cargo stacks or vehicle data.
+        plane.setCrateAppearance(event.cargo.getString("appearance"));
         plane.configure(event.id, event.ground, event.flightY, event.heading, (int) (now(level.getServer()) - event.started));
         // The initial point can be outside the selected player's loaded area. Only the
         // current aircraft region is kept active, never the complete 1000-block route.
@@ -300,33 +350,73 @@ public final class AirdropEvents extends SavedData {
     public void schedule(MinecraftServer server, long time) {
         if (!AirdropConfig.ENABLED.get()) return;
         int min = AirdropConfig.INTERVAL_MIN_SECONDS.get(), max = AirdropConfig.INTERVAL_MAX_SECONDS.get();
-        if (nextEventAt == 0 || scheduledMinSeconds != min || scheduledMaxSeconds != max) {
+        boolean separate = AirdropConfig.PER_DIMENSION.get();
+        if (separate != separateTimers || scheduledMinSeconds != min || scheduledMaxSeconds != max) {
             scheduledMinSeconds = min;
             scheduledMaxSeconds = max;
+            separateTimers = separate;
+            dimensionTimers.clear();
+            nextDimensionScan = nextEventAt = 0;
+            setDirty();
+        }
+        if (separateTimers) {
+            if (time >= nextDimensionScan) scheduleDimensions(server, time);
+        } else if (nextEventAt == 0) {
             nextEventAt = time + interval(server);
             setDirty();
-            return;
+        } else if (time >= nextEventAt && !atCapacity(server)) {
+            nextEventAt = time + (dispatch(server, null) ? interval(server) : 1200);
+            setDirty();
         }
-        if (time < nextEventAt) return;
-        // Keep an overdue check pending until the aircraft departs, even if its crate landed or broke.
-        if (hasFlightInProgress(server)) return;
-        // No-player and placement failures retry after a minute instead of searching every tick.
-        nextEventAt = time + 1200;
-        setDirty();
+    }
+
+    private void scheduleDimensions(MinecraftServer server, long time) {
+        // Recheck the allow-list every second, including changes made by a datapack reload.
+        nextDimensionScan = time + 20;
+        var allowed = new HashSet<ResourceLocation>();
+        for (var level : server.getAllLevels()) {
+            if (!AirdropConfig.isDimensionAllowed(level)) continue;
+            var id = level.dimension().location();
+            allowed.add(id);
+            if (!dimensionTimers.containsKey(id)) {
+                dimensionTimers.put(id, time + interval(server));
+                setDirty();
+            }
+        }
+        if (dimensionTimers.keySet().retainAll(allowed)) setDirty();
+        // Oldest due first. A full server leaves the other timers pending, without rerolling.
+        var due = dimensionTimers.entrySet().stream().filter(entry -> entry.getValue() <= time)
+                .sorted(Map.Entry.<ResourceLocation, Long>comparingByValue().thenComparing(Map.Entry::getKey)).toList();
+        for (var entry : due) {
+            if (atCapacity(server)) break;
+            entry.setValue(time + (dispatch(server, entry.getKey()) ? interval(server) : 1200));
+            setDirty();
+        }
+        nextEventAt = dimensionTimers.isEmpty() ? 0 : Collections.min(dimensionTimers.values());
+        if (nextEventAt > time) nextDimensionScan = Math.min(nextDimensionScan, nextEventAt);
+    }
+
+    private boolean dispatch(MinecraftServer server, ResourceLocation dimension) {
         var players = server.getPlayerList().getPlayers().stream().filter(player -> player.isAlive() && !player.isSpectator()
-                && AirdropConfig.isDimensionAllowed(player.serverLevel())).toList();
-        if (players.isEmpty()) return;
+                && (dimension == null ? AirdropConfig.isDimensionAllowed(player.serverLevel())
+                        : dimension.equals(player.serverLevel().dimension().location()))).toList();
+        if (players.isEmpty()) return false;
+        if (AirdropConfig.PREFER_SURFACE_PLAYERS.get()) {
+            var surface = players.stream().filter(p -> p.getBlockY() + 6 >= p.serverLevel().getHeight(
+                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    p.getBlockX(), p.getBlockZ())).toList();
+            if (!surface.isEmpty()) players = surface;
+        }
         var player = players.get(server.overworld().random.nextInt(players.size()));
         // Conditions are evaluated at the target player; a failed landing search does not reroll the type.
         var candidates = AirdropTypes.all().values().stream()
                 .filter(type -> type.conditions().matches(player.serverLevel(), player.blockPosition())).toList();
         var type = chooseType(player.serverLevel(), candidates);
-        if (type == null) return;
+        if (type == null) return false;
         var ground = AirdropServer.findLanding(player, type.settings().resolve());
-        if (ground == null || begin(player.serverLevel(), ground, type) == null) return;
-        nextEventAt = time + interval(server);
-        setDirty();
-        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.airdrop_supply_drops.approaching"));
+        if (ground == null || begin(player.serverLevel(), ground, type) == null) return false;
+        FlightNotice.send(player.serverLevel(), player, ground);
+        return true;
     }
     private long interval(MinecraftServer server) {
         long min = AirdropConfig.INTERVAL_MIN_SECONDS.get();
@@ -337,6 +427,14 @@ public final class AirdropEvents extends SavedData {
     public static AirdropEvents load(CompoundTag tag, HolderLookup.Provider registries) {
         AirdropEvents data = new AirdropEvents();
         data.nextEventAt = tag.getLong("next_event_at");
+        data.separateTimers = tag.getBoolean("per_dimension_scheduling");
+        if (data.separateTimers) {
+            var timers = tag.getCompound("dimension_timers");
+            for (String key : timers.getAllKeys()) {
+                var id = ResourceLocation.tryParse(key);
+                if (id != null && timers.getLong(key) > 0) data.dimensionTimers.put(id, timers.getLong(key));
+            }
+        }
         data.scheduledMinSeconds = tag.contains("interval_min_seconds") ? tag.getInt("interval_min_seconds") : AirdropConfig.INTERVAL_MIN_SECONDS.get();
         data.scheduledMaxSeconds = tag.contains("interval_max_seconds") ? tag.getInt("interval_max_seconds") : AirdropConfig.INTERVAL_MAX_SECONDS.get();
         for (var value : tag.getList("events", 10)) {
@@ -366,6 +464,10 @@ public final class AirdropEvents extends SavedData {
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("flight_path_version", FLIGHT_PATH_VERSION);
         tag.putLong("next_event_at", nextEventAt);
+        tag.putBoolean("per_dimension_scheduling", separateTimers);
+        var timers = new CompoundTag();
+        dimensionTimers.forEach((id, due) -> timers.putLong(id.toString(), due));
+        tag.put("dimension_timers", timers);
         tag.putInt("interval_min_seconds", scheduledMinSeconds);
         tag.putInt("interval_max_seconds", scheduledMaxSeconds);
         ListTag list = new ListTag();

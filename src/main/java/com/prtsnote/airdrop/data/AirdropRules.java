@@ -46,11 +46,15 @@ public final class AirdropRules {
         return AirdropDimensionTags.contains(level.getServer(), ResourceLocation.parse(rule.substring(1)), level.dimension().location());
     }
 
-    public record Overrides(Integer minDistance, Integer maxDistance, Boolean allowLiquidLanding) {
+    public record Overrides(Integer minDistance, Integer maxDistance, Boolean allowLiquidLanding, Integer smokeColor) {
+        public Overrides(Integer minDistance, Integer maxDistance, Boolean allowLiquidLanding) {
+            this(minDistance, maxDistance, allowLiquidLanding, null);
+        }
+
         public Settings resolve() {
             Settings settings = new Settings(minDistance == null ? AirdropConfig.MIN_DROP_DISTANCE.get() : minDistance,
                     maxDistance == null ? AirdropConfig.MAX_DROP_DISTANCE.get() : maxDistance,
-                    allowLiquidLanding == null ? AirdropConfig.ALLOW_LIQUID_LANDING.get() : allowLiquidLanding);
+                    allowLiquidLanding == null ? AirdropConfig.ALLOW_LIQUID_LANDING.get() : allowLiquidLanding, smokeColor);
             if (settings.minDistance > settings.maxDistance) {
                 throw new IllegalArgumentException("settings.min_drop_distance exceeds max_drop_distance after inheriting server defaults");
             }
@@ -58,9 +62,14 @@ public final class AirdropRules {
         }
     }
 
-    public record Settings(int minDistance, int maxDistance, boolean allowLiquidLanding) {
+    public record Settings(int minDistance, int maxDistance, boolean allowLiquidLanding, Integer smokeColor) {
+        public Settings(int minDistance, int maxDistance, boolean allowLiquidLanding) {
+            this(minDistance, maxDistance, allowLiquidLanding, null);
+        }
+
         public CompoundTag save() {
             CompoundTag tag = new CompoundTag();
+            if (smokeColor != null) tag.putInt("smoke_color", smokeColor);
             tag.putInt("min_distance", minDistance);
             tag.putInt("max_distance", maxDistance);
             tag.putBoolean("allow_liquid_landing", allowLiquidLanding);
@@ -69,7 +78,8 @@ public final class AirdropRules {
 
         public static Settings load(CompoundTag tag) {
             if (!tag.contains("min_distance") || !tag.contains("max_distance")) return defaults();
-            return new Settings(tag.getInt("min_distance"), tag.getInt("max_distance"), tag.getBoolean("allow_liquid_landing"));
+            return new Settings(tag.getInt("min_distance"), tag.getInt("max_distance"), tag.getBoolean("allow_liquid_landing"),
+                    tag.contains("smoke_color") ? tag.getInt("smoke_color") : null);
         }
     }
 
@@ -86,14 +96,23 @@ public final class AirdropRules {
 
     public static Overrides overrides(JsonObject json) {
         fields(json, Set.of("min_drop_distance", "max_drop_distance", "landed_lifetime_seconds",
-                "reset_on_rejoin", "allow_liquid_landing"), "settings");
+                "reset_on_rejoin", "allow_liquid_landing", "smoke_color"), "settings");
         Integer min = optionalInt(json, "min_drop_distance", 0, 200);
         Integer max = optionalInt(json, "max_drop_distance", 0, 200);
         if (min != null && max != null && min > max) throw new IllegalArgumentException("settings.min_drop_distance exceeds max_drop_distance");
         // Accept legacy fields so existing datapacks still load; they no longer limit crate lifetime.
         optionalInt(json, "landed_lifetime_seconds", 1, Integer.MAX_VALUE);
         optionalBoolean(json, "reset_on_rejoin");
-        return new Overrides(min, max, optionalBoolean(json, "allow_liquid_landing"));
+        Integer color = null;
+        if (json.has("smoke_color")) {
+            var value = json.get("smoke_color");
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                    || !value.getAsString().matches("#[0-9a-fA-F]{6}")) {
+                throw new IllegalArgumentException("settings.smoke_color must be #RRGGBB");
+            }
+            color = Integer.parseInt(value.getAsString().substring(1), 16);
+        }
+        return new Overrides(min, max, optionalBoolean(json, "allow_liquid_landing"), color);
     }
 
     public static void fields(JsonObject json, Set<String> allowed, String path) {

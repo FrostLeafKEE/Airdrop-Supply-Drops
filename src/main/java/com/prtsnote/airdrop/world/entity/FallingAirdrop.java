@@ -36,6 +36,37 @@ public final class FallingAirdrop extends Entity {
     private static final double FREE_FALL_SPEED = 0.28;
     private static final double PARACHUTE_SPEED = 0.12;
     private final DescentInterpolation interpolation = new DescentInterpolation();
+    private static final byte FOLD_CANOPY = 67;
+
+    @Override public void handleEntityEvent(byte event) {
+        if (event == FOLD_CANOPY && level().isClientSide) {
+            com.prtsnote.airdrop.client.LandingCanopy.spawn(this);
+        } else super.handleEntityEvent(event);
+    }
+
+    private void landingEffects(ServerLevel level, BlockPos pos) {
+        // Only successful deliveries send this transient effect, before the tracking entity is removed.
+        if (deploymentTicks() > 10) level.broadcastEntityEvent(this, FOLD_CANOPY);
+        var below = pos.below();
+        var fluid = level.getFluidState(below);
+        double x = pos.getX() + 0.5, y = pos.getY() + 0.1, z = pos.getZ() + 0.5;
+        if (fluid.is(net.minecraft.tags.FluidTags.WATER)) {
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, x, y, z, 28, .55, .18, .55, .12);
+            level.playSound(null, pos, net.minecraft.sounds.SoundEvents.GENERIC_SPLASH,
+                    net.minecraft.sounds.SoundSource.BLOCKS, 2F, .75F);
+        } else {
+            if (fluid.isEmpty()) {
+                var dust = new net.minecraft.core.particles.BlockParticleOption(
+                        net.minecraft.core.particles.ParticleTypes.BLOCK, level.getBlockState(below));
+                level.sendParticles(dust, x, y, z, 20, .5, .09, .5, .1);
+            } else if (fluid.is(net.minecraft.tags.FluidTags.LAVA)) {
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.LAVA, x, y, z, 8, .45, .05, .45, .03);
+            }
+            level.playSound(null, pos, com.prtsnote.airdrop.registry.ModSounds.LANDING.get(),
+                    net.minecraft.sounds.SoundSource.BLOCKS, 3F, 1F);
+        }
+    }
+
     @Override public boolean shouldRenderAtSqrDistance(double distance) { return distance < 256 * 256; }
     private static final EntityDataAccessor<Boolean> FOOD = SynchedEntityData.defineId(FallingAirdrop.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DEPLOYMENT = SynchedEntityData.defineId(FallingAirdrop.class, EntityDataSerializers.INT);
@@ -43,7 +74,7 @@ public final class FallingAirdrop extends Entity {
     public net.minecraft.resources.ResourceLocation appearance() {
         return com.prtsnote.airdrop.data.AirdropAppearance.saved(entityData.get(APPEARANCE), entityData.get(FOOD));
     }
-    public boolean isFood() { return appearance().equals(com.prtsnote.airdrop.data.AirdropAppearance.FOOD); }
+    public boolean isFood() { return entityData.get(FOOD) || appearance().equals(com.prtsnote.airdrop.data.AirdropAppearance.FOOD); }
     public int deploymentTicks() { return entityData.get(DEPLOYMENT); }
     private static final TicketType<java.util.UUID> TICKET = TicketType.create("airdrop_descent", java.util.UUID::compareTo);
     private final NonNullList<ItemStack> contents = NonNullList.withSize(27, ItemStack.EMPTY);
@@ -74,17 +105,18 @@ public final class FallingAirdrop extends Entity {
 
     public boolean prepare(AirdropTypes.Type type) {
         ServerLevel level = (ServerLevel) level();
-        LootTable table = com.prtsnote.airdrop.data.AirdropValidation.lootTable(level.getServer(), type.lootTable());
+        var cargo = type.roll(level.random);
+        LootTable table = com.prtsnote.airdrop.data.AirdropValidation.lootTable(level.getServer(), cargo.lootTable());
         if (table == LootTable.EMPTY) return false;
         // Freeze the loot at release; /reload must not change an existing drop.
         var inventory = new net.minecraft.world.SimpleContainer(27);
         table.fill(inventory, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, position())
                 .create(LootContextParamSets.CHEST), random.nextLong());
         for (int i = 0; i < 27; i++) contents.set(i, inventory.getItem(i).copy());
-        title = type.name().copy();
+        title = cargo.name().copy();
         settings = type.settings().resolve();
         entityData.set(FOOD, type.appearance().equals(com.prtsnote.airdrop.data.AirdropAppearance.FOOD));
-        entityData.set(APPEARANCE, type.appearance().toString());
+        entityData.set(APPEARANCE, cargo.appearance().toString());
         expiresAt = level.getServer().overworld().getGameTime() + 12000;
         return true;
     }
@@ -147,7 +179,7 @@ public final class FallingAirdrop extends Entity {
         setDeltaMovement(0, fallingSpeed, 0);
         move(MoverType.SELF, getDeltaMovement());
         if (tickCount % 4 == 0) {
-            com.prtsnote.airdrop.server.AirdropSmoke.emit(level, getX(), getY() + 0.6, getZ(), true);
+            com.prtsnote.airdrop.server.AirdropSmoke.emit(level, getX(), getY() + 0.6, getZ(), true, settings);
         }
         BlockPos pos = BlockPos.containing(getX(), getY(), getZ());
         // If restored inside a liquid column, surface above it without replacing liquid blocks.
@@ -165,8 +197,8 @@ public final class FallingAirdrop extends Entity {
             for (int i = 0; i < 27; i++) crate.setItem(i, contents.get(i).copy());
             crate.setAppearance(appearance());
             crate.initialize(title, settings == null ? com.prtsnote.airdrop.data.AirdropRules.defaults() : settings);
-            level.playSound(null, pos, com.prtsnote.airdrop.registry.ModSounds.LANDING.get(),
-                    net.minecraft.sounds.SoundSource.BLOCKS, 3F, 1F);
+            landingEffects(level, pos);
+
             if (eventId != null) {
                 AirdropEvents.get(level.getServer()).landed(level.getServer(), eventId, pos);
                 crate.bindEvent(eventId);

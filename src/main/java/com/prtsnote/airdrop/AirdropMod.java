@@ -30,6 +30,7 @@ public final class AirdropMod {
         modEventBus.addListener(AirdropConfig::onConfigReloading);
 
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, AirdropConfig.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, com.prtsnote.airdrop.config.AirdropClientConfig.SPEC);
         MinecraftForge.EVENT_BUS.addListener(com.prtsnote.airdrop.server.AirdropServer::onReload);
         MinecraftForge.EVENT_BUS.addListener(com.prtsnote.airdrop.server.AirdropServer::onStarted);
         MinecraftForge.EVENT_BUS.addListener(com.prtsnote.airdrop.server.AirdropServer::onStopped);

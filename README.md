@@ -6,19 +6,42 @@
 
 ## Finding airdrops
 
-By default, a delivery is attempted every **20–30 minutes** in the **Overworld**. A living, non-spectator player is selected, and a safe landing point is sought **64–150 blocks horizontally** from that player's position when the event starts. The aircraft releases its cargo over this fixed point; it does not follow a moving player. Listen for the aircraft and follow the red smoke to find the delivery.
+By default, a delivery is attempted every **20–30 minutes** in the **Overworld**. A living, non-spectator player is selected, and a safe landing point is sought **64–150 blocks horizontally** from that player's position when the event starts. The aircraft releases its cargo over this fixed point; it does not follow a moving player. Listen for the aircraft and follow the smoke to find the delivery.
 
-The aircraft appears 600 blocks before the landing point, flies at 20 blocks per second, and leaves 400 blocks beyond it. It flies 60 blocks above the landing point by default. Change `aircraft_height` in the world’s server configuration to adjust the flight and cargo release height. At normal 20 TPS, it releases three bursts of flares at 24, 26, and 28 seconds, drops its cargo at 30 seconds, and leaves at 50 seconds. The parachute opens during descent; by default, smoke starts after landing. The server can change its color and enable smoke during descent. Drops can land above water, lava, and other fluids without replacing the fluid blocks. Visibility depends on client render distance and the server's loaded chunks.
+The aircraft appears 600 blocks before the landing point, flies at 20 blocks per second, and leaves 400 blocks beyond it. It flies 60 blocks above the landing point by default. Change `aircraft_height` in the world’s server configuration to adjust the flight and cargo release height. At normal 20 TPS, it releases three bursts of flares at 24, 26, and 28 seconds, drops its cargo at 30 seconds, and leaves at 50 seconds. The parachute opens during descent; by default, smoke starts after landing. The server can change its color and enable smoke during descent. Crates can land on water. Automatic site selection excludes lava by default. Visibility depends on client render distance and the server's loaded chunks.
 
 Crates accelerate under gravity after release, slow as the parachute opens, then descend at a steady **2.4 blocks per second**. Client interpolation fills the movement between server updates; landing and cargo transfer remain server-controlled.
 
 The aircraft has a tapered fuselage, six-pane wraparound cockpit glazing with fitted frames, swept wings, detailed engine nacelles and four-bladed propellers. Its 128×128 olive skin and blue-gray glass use repeating surface UVs, with panel seams, small rivets, subtle paint wear and restrained reflections. Exposed red and green navigation lights mark its wing tips, and a steady white tail light remains visible from below. White wing-tip and tail strobes flash twice every 1.5 seconds, with alternating red beacons above and below the fuselage. The lights use emission without directional shading and a soft circular glow so you can follow night deliveries from the ground.
 
-Only one supply aircraft may be in flight across the server. Its departure at 50 seconds permits another event even if previous cargo is still descending or landed crates remain. An overdue automatic check waits for departure; if no suitable player, type or landing area is available, the scheduler retries after one minute.
+The server allows one aircraft at a time by default. Set `max_concurrent_aircraft` to 1–16 to change the shared limit. Each flight frees its slot at 50 seconds, even if its cargo is still descending. A due automatic check waits for a free slot. If no suitable player, type or landing area is available, the scheduler retries after one minute.
+
+### New in 1.1.0
+
+The selected player now gets a compass direction to the landing site. Server owners can change the audience, enable exact coordinates and give each allowed dimension its own timer. See [multiplayer settings](INTEGRATION.md#flight-notices-and-scheduling).
+
+On the client, edit `config/airdrop_supply_drops-client.toml` to change `smoke_quality` (`HIGH`, `MEDIUM`, `LOW` or `OFF`). Aircraft use simpler models from 128 and 256 blocks away. Set `aircraft_lod = false` to keep the detailed model at all distances.
+
+The aircraft checks loaded terrain when selecting a flight direction. Listen for the engine pitch to fall as it passes overhead. The two cargo doors open before release and the crate slides into the opening. The canopy, lines and load sway together. Landing on land kicks up dust and water landings make a splash.
+
+On landing, the parachute folds down and fades away over about 1.3 seconds.
+
+| Crate | Default smoke | Normal supplies | Rare bonus |
+| --- | --- | --- | --- |
+| `mineral` | Server default (red) | Coal, nuggets, ingots and occasional diamonds | 2–4 gold ingots |
+| `food` | Yellow | Assorted food | 3–5 golden carrots |
+| `tools` | Blue | One tool, torches and utility supplies, with a 15% chance of one half-durability gear item | One guaranteed gear item at 75% durability instead of the normal gear roll |
+| `treasure` | Purple | 2–5 lapis lazuli, 1–3 experience bottles and a 20% chance of an enchanted book | 4–7 lapis lazuli, 3–5 bottles and a guaranteed enchanted book in total |
+
+Tool crates can include an iron sword, one piece of iron armor or a shield. Each crate contains at most one of these extras. Both treasure variants enchant books at level 8.
+
+The four built-in types each have weight 1. After selecting a type, the server rolls its quality once. By default, 90% of built-in crates are normal and 10% are rare. Look for blue trim and a **[Rare]** title. Changing `rare_chance_percent` affects future rolls only.
+
+Use matching 1.1.0 builds on the client and server. Existing datapacks keep their original loot and appearance unless they opt into rare variants. The two new types change the relative frequency of add-on drops.
 
 ## Collecting supplies
 
-Two built-in supply types contain **vanilla items only**. Mineral crates offer coal, copper, iron, gold, and rare diamonds; food crates offer cooked meats and other food. Loot is randomized, with rarer rewards appearing less often and in smaller quantities. The default mineral table has a 1% legendary weight **per roll** and makes 8–14 rolls per crate. Each successful legendary roll awards one diamond; this is not a 1% chance per crate.
+Four built-in supply types contain **vanilla items only**. Mineral crates offer coal, copper, iron, gold, and rare diamonds; food crates offer cooked meats and other food. Loot is randomized, with rarer rewards appearing less often and in smaller quantities. The default mineral table has a 1% legendary weight **per roll** and makes 8–14 rolls per crate. Each successful legendary roll awards one diamond; this is not a 1% chance per crate.
 
 Right-click a landed crate to collect supplies from its **27-slot inventory**. You can take items out but cannot store your own items inside. Hoppers cannot insert or extract items. Mining a crate drops **four oak planks** plus any remaining supplies. Silk Touch and Fortune do not change the four-plank yield, and the crate cannot be obtained as an item or with pick-block.
 
@@ -65,7 +88,7 @@ Commands require operator permission level 2 or cheats in singleplayer:
 | `/airdrop_supply_drops status` | Show active event IDs, phases, and positions. |
 | `/airdrop_supply_drops cancel <event-uuid>` | Cancel a pending delivery; completed event records have already retired. |
 
-`spawn` and `crate` require a player. They bypass automatic spawning conditions and the global dimension whitelist while preserving placement safety and type settings. `spawn` still waits for any current aircraft to depart; `crate` places a block directly. Run `/reload` before `validate` after editing datapack files.
+`spawn` and `crate` require a player. They bypass automatic spawning conditions and the global dimension whitelist while preserving placement safety and type settings. `spawn` requires a free aircraft slot. `crate` places a block directly. Run `/reload` before `validate` after editing datapack files.
 
 ## Building from source
 

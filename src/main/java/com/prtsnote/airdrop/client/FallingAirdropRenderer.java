@@ -31,18 +31,35 @@ public final class FallingAirdropRenderer extends EntityRenderer<FallingAirdrop>
 
     @Override
     public void render(FallingAirdrop entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        float age = entity.deploymentTicks() + partialTick;
+        float opening = net.minecraft.util.Mth.clamp((age - 10) / 20F, 0, 1);
+        opening *= opening * (3 - 2 * opening);
+        pose.pushPose();
+        // Keep the crate below the belly until the physical descent clears the airframe.
+        if (age < 10) {
+            float t = age / 10;
+            pose.translate(0, -.98 * (1 - t * t * (3 - 2 * t)), 0);
+        }
+        // Swing the whole suspension as a unit. No changes to collision or the saved landing column.
+        float phase = (entity.tickCount + partialTick) * .069F + (entity.getId() & 31);
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees((float) Math.sin(phase) * 3 * opening));
+        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float) Math.sin(phase * .73 + .5) * 4 * opening));
         pose.pushPose();
         pose.translate(-0.5, 0, -0.5);
         renderCrate(entity.appearance(), pose, buffers, light);
         pose.popPose();
-        float opening = net.minecraft.util.Mth.clamp((entity.deploymentTicks() + partialTick - 10) / 20F, 0, 1);
-        opening = opening * opening * (3 - 2 * opening);
-        renderParachute(entity.appearance(), opening, entity.tickCount + partialTick, pose, buffers, light);
+        if (age >= 9) renderParachute(entity.appearance(), opening, entity.tickCount + partialTick, pose, buffers, light);
+        pose.popPose();
         super.render(entity, yaw, partialTick, pose, buffers, light);
     }
 
     /** Uses the current baked model after each resource reload; never caches stale atlas sprites. */
     public void renderCrate(ResourceLocation appearance, PoseStack pose, MultiBufferSource buffers, int light) {
+        drawCrate(appearance, pose, buffers, light);
+    }
+
+    static void drawCrate(ResourceLocation appearance, PoseStack pose, MultiBufferSource buffers, int light) {
+        var blocks = net.minecraft.client.Minecraft.getInstance().getBlockRenderer();
         var model = AirdropAppearanceResources.INSTANCE.crate(appearance);
         var type = net.minecraft.client.renderer.RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS);
         blocks.getModelRenderer().renderModel(pose.last(), buffers.getBuffer(type), null, model,
@@ -58,6 +75,8 @@ public final class FallingAirdropRenderer extends EntityRenderer<FallingAirdrop>
         float width = net.minecraft.util.Mth.lerp(opening, rig.closedWidth(), rig.openWidth());
         float height = net.minecraft.util.Mth.lerp(opening, rig.closedHeight(), rig.openHeight());
         float verticalScale = net.minecraft.util.Mth.lerp(opening, rig.closedVerticalScale(), 1);
+        // Canopy and suspension anchors share the same small inflation overshoot.
+        width *= 1 + .06F * opening * (float) Math.sin(Math.PI * opening);
         float sway = (float) Math.sin(age * 0.07) * 2 * opening;
         var manager = net.minecraft.client.Minecraft.getInstance().getModelManager();
         var canopy = manager.getModel(AirdropAppearanceResources.INSTANCE.canopy(appearance));
