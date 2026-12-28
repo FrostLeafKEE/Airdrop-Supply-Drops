@@ -17,7 +17,13 @@ Output: `build/libs/airdrop_supply_drops-1.1.0+fabric-1.21.1.jar`
 - **FallingAirdrop Ticket:** Restored via `ServerEntityEvents.ENTITY_LOAD` (`onServerLoaded`).
 - **Mixins:** Single client mixin (`SoundEngineMixin` injecting at `SoundEngine.reload` TAIL to clear smoke sound loops).
 
-## Verification Status
-- `gradlew.bat build --no-daemon`: PASS
-- Bytecode / JAR checks: 0 `net/minecraftforge` refs, no `mods.toml`, valid `fabric.mod.json`, valid `airdrop_supply_drops-refmap.json`.
-- **Not yet tested:** Live Fabric client/server runtime tests (smoke rendering, PBR shader pack compatibility, datapack reload, multiplayer sync, Signal Tube loot chests, SoundEngine reload).
+## Compatibility and configuration
+- This build requires Minecraft 1.21.1 exactly.
+- When settings are missing, the loader adds their defaults while preserving existing text, including comments and custom keys. It first backs up the original file as `.bak`, using `.bak.1`, `.bak.2` and so on if needed.
+- Read errors leave the file untouched. If the loader cannot safely insert a setting, it uses the default for that missing setting in memory.
+
+## Verification
+- `gradlew.bat build` passed all five regression tests. The packaged JAR declares the exact Minecraft version and contains no test classes.
+- A separate local Fabric test harness passed three server GameTests. Both the harness and its test worlds stay outside the release JAR.
+- A development client in a fresh world verified client and server configuration upgrades, dungeon loot, aircraft and cargo, crate appearance and smoke. After a resource reload, the crate still emitted smoke with a single sound loop.
+- Multiplayer synchronization and visuals with a LabPBR shader pack remain unverified.
