@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Immutable block-style aircraft geometry; local +Z is forward and +X is port. */
 public final class AircraftAppearance {
-    public enum Material { BODY, FRAME, GLASS, RUBBER }
+    public enum Material { BODY, FRAME, GLASS, RUBBER, ENGINE, BLADE }
     public enum Pattern { NAVIGATION, STROBE, BEACON }
     public record Point(float x, float y, float z) {}
     public record UV(float u, float v) {}
@@ -25,8 +25,8 @@ public final class AircraftAppearance {
     public static final List<Part> MEDIUM_BODY = simplifiedBody(false);
     public static final List<Part> FAR_BODY = simplifiedBody(true);
     public static final List<Part> SIMPLE_PROPELLER = List.of(
-            box(Material.RUBBER, -1.55F, -.10F, -.035F, 3.10F, .20F, .07F),
-            box(Material.RUBBER, -.10F, -1.55F, -.035F, .20F, 3.10F, .07F));
+            box(Material.BLADE, -1.55F, -.10F, -.035F, 3.10F, .20F, .07F),
+            box(Material.BLADE, -.10F, -1.55F, -.035F, .20F, 3.10F, .07F));
 
     public static List<Part> bodyAt(double distanceSquared, boolean lod) {
         if (!lod || distanceSquared < 128 * 128) return BODY;
@@ -130,9 +130,9 @@ public final class AircraftAppearance {
             float x = side * ENGINE_X;
             parts.add(tube(Material.BODY, x, new float[][]{{-1.32F, 0.57F, 0.63F, ENGINE_Y},
                     {-0.65F, 1.05F, 1.1F, ENGINE_Y}, {2.8F, 1.05F, 1.1F, ENGINE_Y}, {3.38F, 0.76F, 0.82F, ENGINE_Y}}));
-            parts.add(tube(Material.FRAME, x, new float[][]{{3.39F, 0.48F, 0.48F, ENGINE_Y}, {3.85F, 0.15F, 0.15F, ENGINE_Y}}));
+            parts.add(tube(Material.ENGINE, x, new float[][]{{3.39F, 0.48F, 0.48F, ENGINE_Y}, {3.85F, 0.15F, 0.15F, ENGINE_Y}}));
             parts.add(box(Material.RUBBER, x - 0.23F, -0.54F, 2.76F, 0.46F, 0.15F, 0.56F));
-            parts.add(box(Material.FRAME, x - 0.24F, -0.12F, -1.58F, 0.48F, 0.48F, 0.30F));
+            parts.add(box(Material.ENGINE, x - 0.24F, -0.12F, -1.58F, 0.48F, 0.48F, 0.30F));
             parts.add(box(Material.RUBBER, x - 0.17F, -0.05F, -1.61F, 0.34F, 0.34F, 0.035F));
             parts.add(box(Material.FRAME, side > 0 ? 1.08F : -1.53F, -1.00F, -1.65F, 0.45F, 0.36F, 2.55F));
             // Separate dark wingtip housings retain a visible shape between flashes.
@@ -155,9 +155,9 @@ public final class AircraftAppearance {
     private static List<Part> propeller() {
         var parts = new ArrayList<Part>();
         for (int side : new int[]{-1, 1}) {
-            parts.add(box(Material.RUBBER, side > 0 ? 0.18F : -1.40F, -0.10F, -0.035F, 1.22F, 0.20F, 0.10F));
+            parts.add(box(Material.BLADE, side > 0 ? 0.18F : -1.40F, -0.10F, -0.035F, 1.22F, 0.20F, 0.10F));
             parts.add(box(Material.FRAME, side > 0 ? 1.40F : -1.57F, -0.10F, -0.035F, 0.17F, 0.20F, 0.10F));
-            parts.add(box(Material.RUBBER, -0.10F, side > 0 ? 0.18F : -1.40F, -0.035F, 0.20F, 1.22F, 0.10F));
+            parts.add(box(Material.BLADE, -0.10F, side > 0 ? 0.18F : -1.40F, -0.035F, 0.20F, 1.22F, 0.10F));
             parts.add(box(Material.FRAME, -0.10F, side > 0 ? 1.40F : -1.57F, -0.035F, 0.20F, 0.17F, 0.10F));
         }
         return List.copyOf(parts);
@@ -211,8 +211,19 @@ public final class AircraftAppearance {
     }
 
     private static Part box(Material material, float x, float y, float z, float w, float h, float d) {
-        return solid(material, new Point[]{p(x,y,z), p(x+w,y,z), p(x+w,y+h,z), p(x,y+h,z),
+        Part part = solid(material, new Point[]{p(x,y,z), p(x+w,y,z), p(x+w,y+h,z), p(x,y+h,z),
                 p(x,y,z+d), p(x+w,y,z+d), p(x+w,y+h,z+d), p(x,y+h,z+d)});
+        if (material != Material.BLADE) return part;
+
+        // Map the long faces along the blade span. Hull projection samples only the tile edge here.
+        var faces = new ArrayList<>(part.faces());
+        UV a = new UV(0, .24F), b = new UV(0, .08F), c = new UV(1, .08F), end = new UV(1, .24F);
+        for (int i = 0; i < 2; i++) {
+            Quad q = faces.get(i);
+            faces.set(i, w > h ? new Quad(q.a, q.b, q.c, q.d, q.normal, a, b, c, end)
+                    : new Quad(q.a, q.b, q.c, q.d, q.normal, b, c, end, a));
+        }
+        return new Part(material, List.copyOf(faces));
     }
 
     private static Part solid(Material material, Point[] points) {

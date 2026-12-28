@@ -1,6 +1,6 @@
 {
   "parent": "airdrop_supply_drops:block/airdrop_crate_tools",
   "textures": {
-    "metal": "minecraft:block/lapis_block"
+    "metal": "airdrop_supply_drops:block/crate_rare_metal"
   }
 }

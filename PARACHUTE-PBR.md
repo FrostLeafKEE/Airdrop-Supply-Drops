@@ -47,13 +47,11 @@ The separate `example_resourcepack` uses nine canopy panels, eight cords and a 4
 
 ## Bundled LabPBR 1.3
 
-The mod ships normal/height/AO (`_n.png`) and material (`_s.png`) maps for all twelve existing crate, aircraft and parachute textures. They are included in the base resources, so no optional pack or mod setting is required. Enabling a compatible shader pack automatically makes the maps available to that shader. Without shaders, the original albedo textures render normally.
+The mod ships normal/height/AO (`_n.png`) and material (`_s.png`) maps for 23 materials covering crates, aircraft, parachutes, suspension cords and the signal tube. They are included in the base resources, so no optional pack or mod setting is required. Enabling a compatible shader pack automatically makes the maps available to that shader. Without shaders, the albedo textures render normally.
 
 Actual material effects depend on the shader's LabPBR and entity-PBR support and its normal/specular settings. A shader can support block PBR while ignoring entity PBR; in that case aircraft and cords retain ordinary shading. The mod neither installs shaders nor changes the user's shader settings. Shader loaders may have different support across Forge/Minecraft versions.
 
-Wood has subtle grain relief and low gloss; labels and aircraft coating remain dielectric paint, with metallic material only at exposed neutral scratches/rivets. The latch uses iron, cockpit glass is smooth dielectric, rubber stays rough, and the canopy uses woven-cloth relief and modest subsurface scattering. Lights keep their existing emissive rendering; non-light surfaces have zero PBR emission. Height relief is deliberately shallow to avoid apparent floating panels.
-
-Channel encoding follows the [LabPBR 1.3 standard](https://shaderlabs.org/wiki/LabPBR_Material_Standard):
+The maps follow the [LabPBR 1.3 specification](https://shaderlabs.org/wiki/LabPBR_Material_Standard). Steel appears on nail heads, latches, exposed scratches and rivets. The regular straps have patches of oxide, while rare straps use cobalt paint. Enamel icons and ink stay nonmetallic. The aircraft uses separate materials for its engine hardware and propeller blades. Glass is smooth, rubber is rough and the ripstop seams scatter less light than the surrounding nylon. The default rig uses `textures/entity/canopy_cord.png`. Lights retain their emissive rendering. Material maps add no emission.
 
 | Map | R | G | B | A |
 | --- | --- | --- | --- | --- |

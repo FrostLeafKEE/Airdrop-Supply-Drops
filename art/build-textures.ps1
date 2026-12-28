@@ -1,47 +1,57 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$projectRoot = Split-Path $PSScriptRoot -Parent
-$source = [System.Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'source/supply-atlas.png'))
-$tiles = @('block/crate_wood','block/crate_lid','block/crate_metal','block/crate_mineral',
-    'block/crate_food','entity/aircraft_body','entity/aircraft_frame','entity/aircraft_glass',
-    'entity/canopy_ivory','entity/canopy_red','entity/aircraft_rubber','block/crate_latch',
-    $null,$null,$null,'particle/red_smoke')
-try {
-    for ($index = 0; $index -lt 16; $index++) {
-        if ($null -eq $tiles[$index]) { continue }
-        $x = [int][Math]::Round(($index % 4) * $source.Width / 4)
-        $y = [int][Math]::Round([Math]::Floor($index / 4) * $source.Height / 4)
-        $right = [int][Math]::Round((($index % 4) + 1) * $source.Width / 4)
-        $bottom = [int][Math]::Round(([Math]::Floor($index / 4) + 1) * $source.Height / 4)
-        # Trim cell boundary contamination in the transparent sprite row.
-        $inset = if ($index -ge 12) { 10 } else { 2 }
-        $rect = [System.Drawing.Rectangle]::new($x+$inset, $y+$inset, $right-$x-2*$inset, $bottom-$y-2*$inset)
-        $size = if ($index -ge 12) { 32 } else { 64 }
-        # Refined aircraft materials have independent sources; do not overwrite them with atlas cells.
-        $override = switch ($tiles[$index]) {
-            'entity/aircraft_body' { 'source/aircraft-body-v2.png' }
-            'entity/aircraft_glass' { 'source/aircraft-glass-v2.png' }
-            default { $null }
-        }
-        $aircraftSource = $null
-        if ($null -ne $override) {
-            $aircraftSource = [System.Drawing.Bitmap]::new((Join-Path $PSScriptRoot $override))
-            $rect = [System.Drawing.Rectangle]::new(0,0,$aircraftSource.Width,$aircraftSource.Height)
-            $size = 128
-        }
-        $output = [System.Drawing.Bitmap]::new($size, $size)
-        $graphics = [System.Drawing.Graphics]::FromImage($output)
-        try {
-            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
-            $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
-            $inputImage = if ($null -ne $aircraftSource) { $aircraftSource } else { $source }
-            $graphics.DrawImage($inputImage, [System.Drawing.Rectangle]::new(0,0,$size,$size), $rect, [System.Drawing.GraphicsUnit]::Pixel)
-            $destination = Join-Path $projectRoot ('src/main/resources/assets/airdrop_supply_drops/textures/' + $tiles[$index] + '.png')
-            [System.IO.Directory]::CreateDirectory((Split-Path $destination -Parent)) | Out-Null
-            $output.Save($destination, [System.Drawing.Imaging.ImageFormat]::Png)
-        } finally {
-            $graphics.Dispose(); $output.Dispose()
-            if ($null -ne $aircraftSource) { $aircraftSource.Dispose() }
-        }
+$target = Join-Path (Split-Path $PSScriptRoot -Parent) 'src/main/resources/assets/airdrop_supply_drops/textures'
+
+function Export-MaterialTile($image, $name, $rect, $size, $filter = 'HighQualityBicubic') {
+    $output = [System.Drawing.Bitmap]::new($size, $size)
+    $graphics = [System.Drawing.Graphics]::FromImage($output)
+    try {
+        $graphics.InterpolationMode = $filter
+        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+        $graphics.DrawImage($image, [System.Drawing.Rectangle]::new(0,0,$size,$size), $rect, [System.Drawing.GraphicsUnit]::Pixel)
+        $path = Join-Path $target ($name + '.png')
+        [System.IO.Directory]::CreateDirectory((Split-Path $path -Parent)) | Out-Null
+        $output.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $graphics.Dispose()
+        $output.Dispose()
     }
+}
+
+function Get-AtlasCell($image, $index, $inset) {
+    $col = $index % 4
+    $row = [Math]::Floor($index / 4)
+    $x = [Math]::Round($col * $image.Width / 4)
+    $y = [Math]::Round($row * $image.Height / 4)
+    $right = [Math]::Round(($col + 1) * $image.Width / 4)
+    $bottom = [Math]::Round(($row + 1) * $image.Height / 4)
+    return [System.Drawing.Rectangle]::new($x+$inset, $y+$inset, $right-$x-2*$inset, $bottom-$y-2*$inset)
+}
+
+$source = [System.Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'source/supply-atlas.png'))
+try {
+    Export-MaterialTile $source 'entity/aircraft_rubber' (Get-AtlasCell $source 10 2) 128
+    Export-MaterialTile $source 'block/crate_latch' (Get-AtlasCell $source 11 2) 128
+    Export-MaterialTile $source 'particle/red_smoke' (Get-AtlasCell $source 15 10) 32 NearestNeighbor
+} finally { $source.Dispose() }
+
+$glass = [System.Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'source/aircraft-glass-v2.png'))
+try {
+    Export-MaterialTile $glass 'entity/aircraft_glass' ([System.Drawing.Rectangle]::new(0,0,$glass.Width,$glass.Height)) 128 NearestNeighbor
+} finally { $glass.Dispose() }
+
+# Cell 11 is exported with the rest of the item textures by build-signal-tube.py.
+$tiles = @('block/crate_wood','block/crate_lid','block/crate_metal','block/crate_rare_metal',
+    'block/crate_mineral','block/crate_food','block/crate_tools','block/crate_treasure',
+    'entity/canopy_ivory','entity/canopy_red','entity/canopy_cord',$null,
+    'entity/aircraft_body','entity/aircraft_frame','entity/aircraft_engine','entity/aircraft_propeller')
+$source = [System.Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'source/materials-v3.png'))
+try {
+    for ($index = 0; $index -lt $tiles.Count; $index++) {
+        if ($null -eq $tiles[$index]) { continue }
+        $size = if ($tiles[$index] -eq 'entity/aircraft_body') { 256 } else { 128 }
+        Export-MaterialTile $source $tiles[$index] (Get-AtlasCell $source $index 3) $size
+    }
+    # Solid enamel sampled from inside the bread pictogram for the raised tool and gem.
+    Export-MaterialTile $source 'block/crate_inlay' ([System.Drawing.Rectangle]::new(401,470,29,29)) 128 NearestNeighbor
 } finally { $source.Dispose() }

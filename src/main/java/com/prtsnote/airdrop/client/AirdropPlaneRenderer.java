@@ -16,7 +16,8 @@ import net.minecraft.util.Mth;
 
 public final class AirdropPlaneRenderer extends EntityRenderer<AirdropPlane> {
     private static final ResourceLocation BODY = TexturedBox.texture("aircraft_body"), FRAME = TexturedBox.texture("aircraft_frame"),
-            GLASS = TexturedBox.texture("aircraft_glass"), RUBBER = TexturedBox.texture("aircraft_rubber");
+            GLASS = TexturedBox.texture("aircraft_glass"), RUBBER = TexturedBox.texture("aircraft_rubber"),
+            ENGINE = TexturedBox.texture("aircraft_engine"), BLADE = TexturedBox.texture("aircraft_propeller");
     private static final ResourceLocation WHITE = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/misc/white.png");
     public AirdropPlaneRenderer(EntityRendererProvider.Context context) { super(context); }
     @Override public boolean shouldRender(AirdropPlane plane, Frustum frustum, double x, double y, double z) {
@@ -80,6 +81,7 @@ public final class AirdropPlaneRenderer extends EntityRenderer<AirdropPlane> {
         for (var material : AircraftAppearance.Material.values()) {
             ResourceLocation texture = switch (material) {
                 case BODY -> BODY; case FRAME -> FRAME; case GLASS -> GLASS; case RUBBER -> RUBBER;
+                case ENGINE -> ENGINE; case BLADE -> BLADE;
             };
             VertexConsumer consumer = null;
             for (var part : parts) if (part.material() == material) {

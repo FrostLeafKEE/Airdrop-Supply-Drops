@@ -3,129 +3,218 @@
   "emission": 0,
   "textures": {
     "block/crate_food.png": {
-      "material": "painted_iron",
-      "roughness": 0.68,
-      "relief": 0.025,
-      "porosity_or_sss": 0,
-      "size": [
-        64,
-        64
-      ],
-      "albedo_sha256": "3170ea669fb09f5799fd54206fa2553140b1f90cbfc7a0bf1840c1a2bcd9ce1f",
-      "maps_sha256": {
-        "_n": "71f440d47f0765b1f87a4aa787e533f1969a2a40f5fce692168a164f017817c3",
-        "_s": "61735540cf96005480f917eccdf0b5fb1a28bf6ee235c56b85f723aa400cfc4c"
-      }
-    },
-    "block/crate_latch.png": {
-      "material": "iron",
-      "roughness": 0.28,
-      "relief": 0.045,
-      "porosity_or_sss": 0,
-      "size": [
-        64,
-        64
-      ],
-      "albedo_sha256": "4ac3620cd3829ed39bd81eac1668f44480bf1335c82c06fc03ac56d1c5114cc2",
-      "maps_sha256": {
-        "_n": "520f6df805f826dc4013ae1cb65d3f2972ea054d8b52018ec31b93ff375e2871",
-        "_s": "baeba287e7254c875479017d936a11ab5e44452fd07359f25c12a9f129dc6611"
-      }
-    },
-    "block/crate_lid.png": {
-      "material": "wood",
-      "roughness": 0.82,
-      "relief": 0.07,
-      "porosity_or_sss": 18,
-      "size": [
-        64,
-        64
-      ],
-      "albedo_sha256": "3a06dd7a8ea8cf2f9f76eeb63dcf179787c880b99a34847e49aa045fcfc5fb31",
-      "maps_sha256": {
-        "_n": "3b1df84ed2179feb0cccaf25693a7645fb01f974770cabee937dccadbc3086bb",
-        "_s": "a98ab7a6ee0b27bb1e2b94664e09cb485ecc54507dc635a3a2209a877603ab41"
-      }
-    },
-    "block/crate_metal.png": {
-      "material": "painted_iron",
+      "material": "badge",
+      "metal_pixels": 423,
       "roughness": 0.48,
-      "relief": 0.045,
-      "porosity_or_sss": 0,
-      "size": [
-        64,
-        64
-      ],
-      "albedo_sha256": "04a4c634a3afc9a6e88cd79b6fbffd27f0d960cd6e83e5e5a2b65a8747ffee28",
-      "maps_sha256": {
-        "_n": "b2a2be677716915df3736594afe55f04917ade1bfa669b3b5e4edb50ed76b623",
-        "_s": "bcf3aeb328df7e9ca23f74b0b1401c8f0312472f47e0e07d7ad751c28204da06"
-      }
-    },
-    "block/crate_mineral.png": {
-      "material": "painted_iron",
-      "roughness": 0.68,
-      "relief": 0.025,
-      "porosity_or_sss": 0,
-      "size": [
-        64,
-        64
-      ],
-      "albedo_sha256": "6f36740d6ce5ec7b835f6c0eedde2e36d1b025c32e4e1aef7e30cc2ba07e3c0f",
-      "maps_sha256": {
-        "_n": "05286ac9c9e3b78df9037d2928f9bf416ec504fffe8cac20f9d35c8de78bec3c",
-        "_s": "769a12ac69584c7d23d9ffee037caa4ce7fc33cccc98758701914b8ad6000302"
-      }
-    },
-    "block/crate_wood.png": {
-      "material": "wood",
-      "roughness": 0.82,
-      "relief": 0.09,
-      "porosity_or_sss": 18,
-      "size": [
-        64,
-        64
-      ],
-      "albedo_sha256": "e92754ddc99ea9407e6a8982a613d4df31aa499ff91496d2f1beb1ec1c5b1789",
-      "maps_sha256": {
-        "_n": "606aacd3308279398c9f64a17595418fa1708b1b291f934d45d34b16f3d70998",
-        "_s": "f021703a86f3813bc5d2177f5e14114751751dd1267795eba98239c6308c75c1"
-      }
-    },
-    "entity/aircraft_body.png": {
-      "material": "painted_iron",
-      "roughness": 0.65,
-      "relief": 0.035,
+      "relief": 0.036,
       "porosity_or_sss": 0,
       "size": [
         128,
         128
       ],
-      "albedo_sha256": "e2d75425e40ea64517684b06940f9da8669c954e4c7a9b6c8145dcb993449b5a",
+      "albedo_sha256": "7ad64d9450fd8c46b48219d0c40b58417a8d65f8c9f1d47d7b6a852760b97299",
       "maps_sha256": {
-        "_n": "ff320ff86fe88300ae3250f7109e61cd839310253678150f340c0f919e00886e",
-        "_s": "9ca85d7f7d1ef4b09ae9fc1a0b7824a51344d27e7622cd30fcb48462c88cfe9e"
+        "_n": "3a9656deb2b0ee8dd5b6b389ec5d27cd225afe10237aba821bd4276c52111a90",
+        "_s": "32a7c4013dbedb274489570f9c0ba71b3274da57b469d2fcfa34053bec808b75"
+      }
+    },
+    "block/crate_inlay.png": {
+      "material": "enamel",
+      "metal_pixels": 0,
+      "roughness": 0.37,
+      "relief": 0.006,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "b28cf210cb8f43b3b64c58fceefe68ff8a4732b3f42dc6e517a594dbf9ba098c",
+      "maps_sha256": {
+        "_n": "70b22aca61db8faca1fd75465c99566e62597fa9e5915025096f67b6c7e3c3c2",
+        "_s": "678412b7e7960bf3876e7b7d6c04418f16a02a78ece1221b5f0415338d029ba6"
+      }
+    },
+    "block/crate_latch.png": {
+      "material": "iron",
+      "metal_pixels": 16384,
+      "roughness": 0.21,
+      "relief": 0.05,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "bbe098293b5aaa49221b86c72f2a90899d0f5bf31ac9d65f9d9994fd31301128",
+      "maps_sha256": {
+        "_n": "3a866c2897e7caa1ed82d9f0e5b27150b0a0fca451e6dc2121f15ba1b7464e29",
+        "_s": "c49082ec5762be5ccf927167309a6ef95e8546a17dcef008d72ad44aeb177356"
+      }
+    },
+    "block/crate_lid.png": {
+      "material": "wood",
+      "metal_pixels": 63,
+      "roughness": 0.76,
+      "relief": 0.073,
+      "porosity_or_sss": 25,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "133c0e8041b0bf3c8d572f380fff983d29bf2b0fc7cc906e02067956815d6207",
+      "maps_sha256": {
+        "_n": "4bf1c6942e56630e7c9bad4f58cf59e7b5ba2c2663c0c9448f9e92203d16febb",
+        "_s": "75f3ad136f604d3d504701d250c24aa48fb0c8490b53a9049ad7efd91fe5b607"
+      }
+    },
+    "block/crate_metal.png": {
+      "material": "steel",
+      "metal_pixels": 15798,
+      "roughness": 0.45,
+      "relief": 0.052,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "a07bd8004ff1d5c161e12e8ac232d7c9694df6e2c45bc8122def17dfffff4f47",
+      "maps_sha256": {
+        "_n": "6ca7e82eca3a3b3cb9523fd580bda6b5e9943a1924c5ddf8db97b5182fb91512",
+        "_s": "90930a52b350f94bd60c40391e0227b210438030d509f85ccb29ba757e3b8737"
+      }
+    },
+    "block/crate_mineral.png": {
+      "material": "badge",
+      "metal_pixels": 577,
+      "roughness": 0.48,
+      "relief": 0.036,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "14f07e75abf33a14d70a6e4a207a1b43c119be5d89e37a5774b2e4c6dc918c81",
+      "maps_sha256": {
+        "_n": "1c252f8d0c40891a61f2a46febd6d0c345052778b0443cb339be7f36b06077fe",
+        "_s": "ece904937cee450438e3dd32ef87decf50f644127f00939d8a7e0b29c8bf84dc"
+      }
+    },
+    "block/crate_rare_metal.png": {
+      "material": "cobalt_paint",
+      "metal_pixels": 642,
+      "roughness": 0.33,
+      "relief": 0.05,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "be25a1d447972631467768b3f42d0e731379959bee3b1224f35634f9f652126c",
+      "maps_sha256": {
+        "_n": "868388afc820b4c81ad4bfb608ec5d6cdc3a25a255a124a9d50bf9f68a595081",
+        "_s": "565d0e650445f5e14805475aa4bc07e6d738731f159c214cfcf745ab5ff1ba0e"
+      }
+    },
+    "block/crate_tools.png": {
+      "material": "badge",
+      "metal_pixels": 589,
+      "roughness": 0.48,
+      "relief": 0.036,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "fd3533468adabd1a98c863cd973bdf8e1e8708ae51266883db5c0ab7959e2211",
+      "maps_sha256": {
+        "_n": "15f927f64b657a62fd87a167614fa3cf77d5a2fa8a0bba11dd5474dc7673e240",
+        "_s": "c7c4037b63c2b3b74a06ed6c438aebdea090358b2eb6adae1fb2c2b90e3d1058"
+      }
+    },
+    "block/crate_treasure.png": {
+      "material": "badge",
+      "metal_pixels": 550,
+      "roughness": 0.48,
+      "relief": 0.036,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "aede5978c777444441474dcc2131076b2de8b6cf07e3c236de741afd1a8e571e",
+      "maps_sha256": {
+        "_n": "38a6cb1f8ad2b1e534f61fd2ebeace9ee08b5ac3c60d677bc9e755c6f7998a95",
+        "_s": "165de90f580e742518cb4a2342507beaa34d6eeddb8f1ca8bdd8d08aedac9649"
+      }
+    },
+    "block/crate_wood.png": {
+      "material": "wood",
+      "metal_pixels": 106,
+      "roughness": 0.81,
+      "relief": 0.08,
+      "porosity_or_sss": 29,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "ee205d0a36d97db3668583fcce05c2f750891051298bc491b61533ffc6300f08",
+      "maps_sha256": {
+        "_n": "22856b37ba932402dac5e8712fb68854049f9dc532e66368b9fa8aa2dccb65e5",
+        "_s": "d3f8590b1ea46fe62714696c35635d7a8057f53630c3c95458dae38abc2f51ca"
+      }
+    },
+    "entity/aircraft_body.png": {
+      "material": "olive_paint",
+      "metal_pixels": 1650,
+      "roughness": 0.57,
+      "relief": 0.026,
+      "porosity_or_sss": 0,
+      "size": [
+        256,
+        256
+      ],
+      "albedo_sha256": "45b5725a7372b57c60b0b274ec854df9fce707d62c6a06539d3def113f5ea3d9",
+      "maps_sha256": {
+        "_n": "3caf1dfdb81fa749a31a713f91dc8ca8c0d51c4f9700f623c62fd781d4d08016",
+        "_s": "fbc76971787165e86056c81a8c2066f4335b79778a04029131ffdaa9672683d2"
+      }
+    },
+    "entity/aircraft_engine.png": {
+      "material": "heat_stained_steel",
+      "metal_pixels": 16384,
+      "roughness": 0.39,
+      "relief": 0.034,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "3b0b60c6493ee3abe3a7c4950d4eee81fd05b8db7cfaffe6b9b74d2f409b42d5",
+      "maps_sha256": {
+        "_n": "5f5bd851c83295bd8288f03b20434d080840a29845caca1feedbc51399d8c050",
+        "_s": "b9144fe053ed64d8146fce7f5c8428ac621ec2bd23c1f5c94aff10e0dcf2fff5"
       }
     },
     "entity/aircraft_frame.png": {
-      "material": "painted_iron",
-      "roughness": 0.55,
-      "relief": 0.035,
+      "material": "olive_paint",
+      "metal_pixels": 282,
+      "roughness": 0.52,
+      "relief": 0.038,
       "porosity_or_sss": 0,
       "size": [
-        64,
-        64
+        128,
+        128
       ],
-      "albedo_sha256": "78ee47c4f0e1aaaccc4f62a2382897bdc60819ef7a72e1162a03a1d040f5c95f",
+      "albedo_sha256": "d719716ae35de95f1643e6fa97c90d5d154e28d03d8bf45f536719cd5b71f119",
       "maps_sha256": {
-        "_n": "da5840738eac3ea0258803d29b9820b355d7d2eb1e9d884cd522d10651330df3",
-        "_s": "0c06d6876d09b49f098810961f49e01d01533217511a41dabbce4708c84841d9"
+        "_n": "2301d7480faba2feefe604691d1ead9ffb26afbe934fe0f92dc9ef98d0183d8c",
+        "_s": "57a37bf189d45c2e2e1e2373a4fd2ca3e9e212a93596cc2c2af4609457234b5f"
       }
     },
     "entity/aircraft_glass.png": {
       "material": "glass",
-      "roughness": 0.08,
-      "relief": 0.003,
+      "metal_pixels": 0,
+      "roughness": 0.045,
+      "relief": 0.002,
       "porosity_or_sss": 0,
       "size": [
         128,
@@ -133,59 +222,95 @@
       ],
       "albedo_sha256": "01bed935050cb67ba08ccf4add9137a695c9e9e08270c3f07e36fe96e3e24896",
       "maps_sha256": {
-        "_n": "1abc18f7aa0cac6e2306f6598c470ab6c1894a00e17f51ea726dabfdbed73141",
-        "_s": "567563b07071e8d9abe2940c45f45eb15eea18eac71b721e7ba0ffb78a52eb0b"
+        "_n": "6b1a84f6d1cafdcea65c0d928052faec871e72ee8aba97066e35b69fccd45494",
+        "_s": "dc9e8f6ac5fef405429b4945f291952c014c15164b8020c040bb78da5e73274c"
+      }
+    },
+    "entity/aircraft_propeller.png": {
+      "material": "graphite_paint",
+      "metal_pixels": 160,
+      "roughness": 0.49,
+      "relief": 0.027,
+      "porosity_or_sss": 0,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "534e3c1d1118cdd53b0c2642e6be6056b2a3b66dc09625c4ce52f71a71d4ab8e",
+      "maps_sha256": {
+        "_n": "c35f2ac57d0025097f94215f16ef9107987e2d168311cf60d805e6df96f333f4",
+        "_s": "70a5750f8f6ec2a7697e940774fcc2d303272b986a2c7990088e4805581caafd"
       }
     },
     "entity/aircraft_rubber.png": {
       "material": "rubber",
-      "roughness": 0.95,
-      "relief": 0.025,
-      "porosity_or_sss": 4,
+      "metal_pixels": 0,
+      "roughness": 0.93,
+      "relief": 0.028,
+      "porosity_or_sss": 8,
       "size": [
-        64,
-        64
+        128,
+        128
       ],
-      "albedo_sha256": "6ee7cd9b3010a891bca18b856617cfc27a8848b6ca10fc36dea5a70ec9c3251c",
+      "albedo_sha256": "e00742866d8c2f724046883fe25c9789e7650f6e419b1d52ec0437e430aa4e5a",
       "maps_sha256": {
-        "_n": "2dfe0d740fda4b4e85cdb52de8e7f15408640dc106153eca75f43be34080e83b",
-        "_s": "d2d93b0b2a3e2483bec09c9b676c61fe7e5a0d47f92984bf3e1d07a0ac970a63"
+        "_n": "44159585e3d683f2de1c70550f7dc903c05b82c8c4c3b399a93c83c7b8b3f7ef",
+        "_s": "567d5cbc496c2cbb22468c10dc43c8dc547ee8bbfb4053f7bf94e09ad746600c"
+      }
+    },
+    "entity/canopy_cord.png": {
+      "material": "braid",
+      "metal_pixels": 0,
+      "roughness": 0.88,
+      "relief": 0.051,
+      "porosity_or_sss": 75,
+      "size": [
+        128,
+        128
+      ],
+      "albedo_sha256": "82c906ef94bbdc43e75d645cd0658c409d7c099cb989902bd6499c21e4296e59",
+      "maps_sha256": {
+        "_n": "542b8741dc6ff69eeacec09f3e5cd899ce678f0fc7eabaf10c605741607cef44",
+        "_s": "9f268b554f53f7c798c59b6a0025f3e76080b28e82e06fc0b5e6b5828635903a"
       }
     },
     "entity/canopy_ivory.png": {
-      "material": "cloth",
-      "roughness": 0.9,
-      "relief": 0.018,
-      "porosity_or_sss": 105,
+      "material": "nylon",
+      "metal_pixels": 0,
+      "roughness": 0.83,
+      "relief": 0.043,
+      "porosity_or_sss": 113,
       "size": [
-        64,
-        64
+        128,
+        128
       ],
-      "albedo_sha256": "2c87cc827e7e6e8d2c7b214a185656a33a87028b4dec9be4e2c8f69da08c5862",
+      "albedo_sha256": "e98f33be948d6eeb55dfda7b53b879bef769787b12ffef72da78039d109c8fca",
       "maps_sha256": {
-        "_n": "04b9f5ad6ba4987260d5960554e4403fa0ba18d357dc33a905634c62f2476881",
-        "_s": "8f5c702d7bc8b55cd8995423986d9a8183b517ff75725216562e5ac768748faa"
+        "_n": "25b1363fcf2d177dc52a5b6c59b5829e881b3478ac8320cc16fd8f7810e4a43c",
+        "_s": "89237a25017630fd60d103be9758e86827db6824b80b9579778a42951c552eb3"
       }
     },
     "entity/canopy_red.png": {
-      "material": "cloth",
-      "roughness": 0.9,
-      "relief": 0.018,
-      "porosity_or_sss": 105,
+      "material": "nylon",
+      "metal_pixels": 0,
+      "roughness": 0.84,
+      "relief": 0.043,
+      "porosity_or_sss": 102,
       "size": [
-        64,
-        64
+        128,
+        128
       ],
-      "albedo_sha256": "c886a42997ae54de39f20fe5dfef80e94fd9b0a3ebe592ececbfa1e6b0c7f438",
+      "albedo_sha256": "436816f2813b1341057938258ae3851704e450f0d224a8798bde5360947d0e1a",
       "maps_sha256": {
-        "_n": "a816960d83043b8f60e6b0570ead6c7a7a5ffdfeb31b5229f7c670a0e0610556",
-        "_s": "1dc30b686457c962c05f9d3c4ff8c4c2ff0d997f544958fcc3e60a96a824ff3b"
+        "_n": "1a3b05c1af7424ac2c299f02a9bafdf8cb4d7d883f0c12e441feab612adfd148",
+        "_s": "3889a50dab8b2ae4cce36163cda4433d8368539d7da2e99427a1bbb0d48b309c"
       }
     },
     "item/signal_body.png": {
-      "material": "painted_iron",
-      "roughness": 0.68,
-      "relief": 0.028,
+      "material": "tube_paint",
+      "metal_pixels": 67,
+      "roughness": 0.66,
+      "relief": 0.03,
       "porosity_or_sss": 0,
       "size": [
         128,
@@ -193,29 +318,31 @@
       ],
       "albedo_sha256": "a706c217caef943d418c0e51c103b32b3faa62860655989861e777b035ffb76e",
       "maps_sha256": {
-        "_n": "161fddcc02ab2834f725077aea7e9b4cb41567a1747b6597eecdc1d4deb72c48",
-        "_s": "724bcfd356cf1a2add81d0c740b983668dc786fa56bcd2b360557b3469fd6c76"
+        "_n": "1710e43c1f3c82dccaff4048886fc6112d73c3eda11b81538d30be764250271e",
+        "_s": "77fcb17ea5ce2e1b60d73cd568db49cf847f71bdba61603102a5a5d622f5d354"
       }
     },
     "item/signal_dark.png": {
       "material": "rubber",
-      "roughness": 0.98,
-      "relief": 0.015,
-      "porosity_or_sss": 0,
+      "metal_pixels": 0,
+      "roughness": 0.93,
+      "relief": 0.035,
+      "porosity_or_sss": 6,
       "size": [
-        64,
-        64
+        128,
+        128
       ],
-      "albedo_sha256": "30131f588a6c168c2520520a436c5ca21e6594ab55c3071395d67e8f1446238c",
+      "albedo_sha256": "43ec8cb76d8d319d1476f84e641d85a1bfb88c21a6f08b97730f9e95be30395c",
       "maps_sha256": {
-        "_n": "9f5e04d1c2a1671e44286dc30b3e125979c5e1c182ae740536c297453b5d6eb9",
-        "_s": "ad4499b2ff458fad860cefc4235e7cd2a5c454c5af3ce54ccb2b0a2b36a9d965"
+        "_n": "e7456db1e7d12ea7947cadd2ee77212a7c8dd6385afec1de1a1cb7dd87511e90",
+        "_s": "4e0f8b1b85e7fa55d18dd8ba13c0bbd5875b1e81ee7d9a86b33c3d130ca2cd00"
       }
     },
     "item/signal_label.png": {
-      "material": "painted_iron",
-      "roughness": 0.68,
-      "relief": 0.028,
+      "material": "tube_paint",
+      "metal_pixels": 72,
+      "roughness": 0.66,
+      "relief": 0.03,
       "porosity_or_sss": 0,
       "size": [
         128,
@@ -223,23 +350,24 @@
       ],
       "albedo_sha256": "0326ea09bb9474dabbc96eeb9917c2e2f8589e6c3844347f4c8418ef069a987e",
       "maps_sha256": {
-        "_n": "60f47d1f47365103ba89f81dbd3442e45c5c7922a8b9c980fb58867345f1356e",
-        "_s": "4fc9787ea5a24dd0e5975deda3308d94e31480367466a5adc3a8722447696b0b"
+        "_n": "6129858b0db65262e5c19cd029909b838cb2c0eecfa63a72bef8f82b092e72fa",
+        "_s": "3013825d7f6bd83d390c4f1f6ac0014a42fb7634e2267dac806f06dabdccbe2e"
       }
     },
     "item/signal_metal.png": {
-      "material": "iron",
-      "roughness": 0.4,
-      "relief": 0.022,
+      "material": "brushed_steel",
+      "metal_pixels": 16384,
+      "roughness": 0.32,
+      "relief": 0.029,
       "porosity_or_sss": 0,
       "size": [
-        64,
-        64
+        128,
+        128
       ],
-      "albedo_sha256": "e61b821d56c082f9df21c4002dbdd11a6d4e3b91ee122a23956ccc6d569b38e5",
+      "albedo_sha256": "236c9c252f2a8461b4b68b806dd7b965092f1a45d7fc3172de339144ef58ffbf",
       "maps_sha256": {
-        "_n": "ef7250c77b93dde8b3c1441e8ddbc1f72c0ab9f6a699ac9742ac9ce4b36e1472",
-        "_s": "56ac30664a794ac05665bbcc14630c8336e3e203f2d782e1158268a7d6a1f123"
+        "_n": "c6540c9c06edfcb093c449e359118a3071e30cc44db166af14afd891f787f718",
+        "_s": "447e6278d8a003cd846621251a0b85b029e38b66d7e40b399970907c60ff82ef"
       }
     }
   }
