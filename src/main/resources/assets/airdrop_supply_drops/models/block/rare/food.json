@@ -1,0 +1,6 @@
+{
+  "parent": "airdrop_supply_drops:block/airdrop_crate_food",
+  "textures": {
+    "metal": "airdrop_supply_drops:block/crate_rare_metal"
+  }
+}

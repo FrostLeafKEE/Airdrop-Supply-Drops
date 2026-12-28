@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "airdrop_supply_drops",
+  "version": "${version}",
+  "name": "Airdrop: Supply Drops",
+  "description": "Adds timed, configurable airdrop events with customizable supply crates, rare variants, and signal tubes.",
+  "authors": [
+    "FrostLeafKEE"
+  ],
+  "contact": {
+    "sources": "https://github.com/FrostLeafKEE/Airdrop-Supply-Drops",
+    "issues": "https://github.com/FrostLeafKEE/Airdrop-Supply-Drops/issues"
+  },
+  "license": "LGPL-3.0-only",
+  "icon": "assets/airdrop_supply_drops/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.prtsnote.airdrop.AirdropMod"
+    ],
+    "client": [
+      "com.prtsnote.airdrop.client.AirdropClientMod"
+    ]
+  },
+  "mixins": [
+    "airdrop_supply_drops.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

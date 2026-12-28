@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "display_name": {
+    "translate": "airdrop_supply_drops.type.mineral"
+  },
+  "weight": 1,
+  "loot_table": "airdrop_supply_drops:airdrop/mineral",
+  "appearance": "mineral",
+  "rare": {
+    "loot_table": "airdrop_supply_drops:airdrop/rare/mineral",
+    "appearance": "airdrop_supply_drops:rare/mineral"
+  }
+}
