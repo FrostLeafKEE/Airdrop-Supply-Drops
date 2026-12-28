@@ -17,7 +17,7 @@ public final class ParachuteResources extends SimplePreparableReloadListener<Par
     public static final ResourceLocation RIG = new ResourceLocation(
             "airdrop_supply_drops", "parachute/rigging.json");
     private static final Rig DEFAULT = new Rig(3.8F, 0.35F, 3F, 1.15F, 0.23F, 0.036F,
-            TexturedBox.texture("canopy_ivory"), List.of(
+            TexturedBox.texture("canopy_cord"), List.of(
             new Cord(new Point(-0.42F, 1, -0.42F), new Point(0, 0, 0)),
             new Cord(new Point(-0.42F, 1, 0.42F), new Point(0, 0, 16)),
             new Cord(new Point(0.42F, 1, -0.42F), new Point(16, 0, 0)),

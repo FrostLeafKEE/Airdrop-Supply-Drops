@@ -26,7 +26,13 @@ def main():
         output = ASSETS / f'textures/item/signal_{name}.png'
         output.parent.mkdir(parents=True, exist_ok=True)
         # Preserve the artwork; resize/crop only to export its predesigned atlas cells.
-        atlas.crop(rect).resize((128, 128) if name in ['body', 'label'] else (64, 64), Image.Resampling.LANCZOS).save(output)
+        if name == 'metal':
+            with Image.open(ROOT / 'art/source/materials-v3.png') as materials:
+                x, y = round(3 * materials.width / 4), materials.height // 2
+                cell = materials.crop((x + 3, y + 3, materials.width - 3, round(3 * materials.height / 4) - 3))
+        else:
+            cell = atlas.crop(rect)
+        cell.convert('RGBA').resize((128, 128), Image.Resampling.LANCZOS).save(output)
         textures[name] = f'airdrop_supply_drops:item/signal_{name}'
     textures['particle'] = textures['body']
     model = {'parent': 'minecraft:block/block', 'textures': textures, 'elements': [], 'display': {
@@ -53,7 +59,7 @@ def main():
     box('mouth_left', [7.05, 14.2, 7.35], [7.35, 15.5, 8.65], 'body')
     box('mouth_right', [8.65, 14.2, 7.35], [8.95, 15.5, 8.65], 'body')
     box('metal_sleeve', [6.92, 1.9, 6.92], [9.08, 4.2, 9.08], 'metal')
-    box('grip_core', [6.95, .3, 6.95], [9.05, 1.9, 9.05], 'metal')
+    box('grip_core', [6.95, .3, 6.95], [9.05, 1.9, 9.05], 'dark')
     for i in range(5):
         y = .35 + i * .30
         box(f'square_grip_rib_{i}', [6.83, y, 6.83], [9.17, y+.18, 9.17], 'metal')

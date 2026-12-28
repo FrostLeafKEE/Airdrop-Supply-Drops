@@ -36,7 +36,7 @@ def project(model):
     for name in ["ivory", "red"]:
         data = (ASSETS / f"textures/entity/canopy_{name}.png").read_bytes()
         textures.append({"path": "", "name": f"canopy_{name}.png", "namespace": "airdrop_supply_drops",
-                         "folder": "entity", "id": str(len(textures)), "width": 64, "height": 64,
+                         "folder": "entity", "id": str(len(textures)), "width": 128, "height": 128,
                          "uuid": str(uuid.uuid5(uuid.NAMESPACE_URL, f"airdrop/{name}")),
                          "source": "data:image/png;base64," + base64.b64encode(data).decode()})
     elements = []

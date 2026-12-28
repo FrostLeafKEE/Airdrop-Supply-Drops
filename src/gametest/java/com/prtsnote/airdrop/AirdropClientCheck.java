@@ -94,7 +94,7 @@ public final class AirdropClientCheck {
                 LogUtils.getLogger().info("AIRDROP_MODEL_CHECK_STAGE_{}: preview {}", stage, path);
                 if (stage < 3) reloadNext(client);
                 else {
-                    LogUtils.getLogger().info("AIRDROP_CLIENT_CHECK_PASSED: independent appearance IDs, landed model selection, falling crate rendering, independent canopy/rig, 32 PBR resources, invalid-file fallback and reload restoration");
+                    LogUtils.getLogger().info("AIRDROP_CLIENT_CHECK_PASSED: independent appearance IDs, landed model selection, falling crate rendering, independent canopy/rig, 46 PBR resources, invalid-file fallback and reload restoration");
                     finished = true;
                     client.stop();
                 }
@@ -142,14 +142,17 @@ public final class AirdropClientCheck {
             }
         }
         for (String name : new String[]{"block/crate_wood", "block/crate_lid", "block/crate_metal", "block/crate_latch",
+                "block/crate_rare_metal", "block/crate_tools", "block/crate_treasure", "block/crate_inlay",
+                "entity/aircraft_engine", "entity/aircraft_propeller", "entity/canopy_cord",
                 "block/crate_food", "block/crate_mineral", "entity/aircraft_body", "entity/aircraft_frame", "entity/aircraft_glass",
                 "entity/aircraft_rubber", "entity/canopy_ivory", "entity/canopy_red", "item/signal_body", "item/signal_label",
                 "item/signal_metal", "item/signal_dark"}) {
-            for (String suffix : new String[]{"_n", "_s"}) {
+            int size = name.equals("entity/aircraft_body") ? 256 : 128;
+            for (String suffix : new String[]{"", "_n", "_s"}) {
                 var id = new net.minecraft.resources.ResourceLocation("airdrop_supply_drops", "textures/" + name + suffix + ".png");
                 try (var stream = client.getResourceManager().getResourceOrThrow(id).open();
                      var image = com.mojang.blaze3d.platform.NativeImage.read(stream)) {
-                    if (image.getWidth() != image.getHeight()) throw new IllegalStateException("Wrong material dimensions: " + id);
+                    if (image.getWidth() != size || image.getHeight() != size) throw new IllegalStateException("Wrong material dimensions: " + id);
                 }
             }
         }
@@ -168,7 +171,7 @@ public final class AirdropClientCheck {
         for (String kind : java.util.List.of("tools", "treasure", "food", "mineral")) {
             var rare = new net.minecraft.resources.ResourceLocation("airdrop_supply_drops:rare/" + kind);
             if (resources.definition(rare) == null || resources.crate(rare).getQuads(null, null, RandomSource.create(0))
-                    .stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("lapis_block"))) {
+                    .stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("crate_rare_metal"))) {
                 throw new IllegalStateException("Missing rare trim: " + rare);
             }
         }
@@ -178,7 +181,8 @@ public final class AirdropClientCheck {
                     .with(com.prtsnote.airdrop.data.AirdropAppearance.MODEL_PROPERTY, id).build();
             var quads = wrapper.getQuads(state, null, RandomSource.create(0), data, null);
             if (resources.definition(id) == null || quads.size() != resources.crate(id).getQuads(null, null, RandomSource.create(0)).size()
-                    || quads.stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("quartz_block_top"))) {
+                    || quads.stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("crate_inlay"))
+                    || quads.stream().noneMatch(q -> q.getSprite().contents().name().getPath().endsWith("crate_" + kind))) {
                 throw new IllegalStateException("Missing specialty crate inlay: " + id);
             }
         }

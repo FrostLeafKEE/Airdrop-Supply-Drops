@@ -94,7 +94,7 @@ Commands require operator permission level 2 or cheats in singleplayer:
 
 ## Building from source
 
-Client resource packs can replace the parachute canopy and suspension rig. Normal and material maps for crates, aircraft and parachutes are bundled in LabPBR 1.3 format and are used automatically by compatible shaders; ordinary rendering keeps the original textures. See [the model and material guide](PARACHUTE-PBR.md) for Blockbench projects, override paths, the example resource pack and shader requirements.
+Client resource packs can replace the parachute canopy and suspension rig. Normal and material maps for crates, aircraft, parachutes, cords and signal tubes are bundled in LabPBR 1.3 format and are used automatically by compatible shaders; ordinary rendering uses the diffuse textures. See [the model and material guide](PARACHUTE-PBR.md) for Blockbench projects, override paths, the example resource pack and shader requirements.
 
 Install **JDK 17** for this branch and set `JAVA_HOME`. The Gradle wrapper downloads tools and dependencies on its first run.
 
