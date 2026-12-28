@@ -5,7 +5,10 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,21 +64,23 @@ public final class TomlConfig {
     }
 
     public synchronized void load(Path path) {
-        Map<String, String> parsed = new LinkedHashMap<>();
-        boolean exists = Files.exists(path);
-        if (exists) {
-            try {
-                parsed = parse(Files.readString(path, StandardCharsets.UTF_8));
-            } catch (IOException error) {
-                LogUtils.getLogger().error("Failed to read config {}; using defaults", path, error);
-            }
+        String original;
+        try {
+            original = Files.readString(path, StandardCharsets.UTF_8);
+        } catch (NoSuchFileException missing) {
+            original = null;
+        } catch (IOException error) {
+            LogUtils.getLogger().error("Cannot read config {}; leaving the file untouched", path, error);
+            return;
         }
-        boolean missingKey = false;
+
+        Document document = parse(original == null ? "" : original);
+        Map<String, List<Entry<?>>> missing = new LinkedHashMap<>();
         for (Entry<?> entry : entries) {
-            String raw = parsed.get(entry.fullKey());
+            String raw = document.values.get(entry.fullKey());
             if (raw == null) {
                 entry.reset();
-                missingKey = true;
+                missing.computeIfAbsent(entry.section, ignored -> new ArrayList<>()).add(entry);
             } else if (!entry.tryParse(raw)) {
                 LogUtils.getLogger().warn("Invalid value for {} in {}; keeping default {}",
                         entry.fullKey(), path, entry.formatDefault());
@@ -83,69 +88,118 @@ public final class TomlConfig {
             }
         }
         loaded = true;
-        if (!exists || missingKey) {
-            save(path);
+        if (missing.isEmpty()) return;
+        if (!document.safeToExtend) {
+            LogUtils.getLogger().warn("Cannot safely extend {}; using defaults for missing keys", path);
+            return;
         }
-    }
-
-    public synchronized void save(Path path) {
         try {
-            if (path.getParent() != null) Files.createDirectories(path.getParent());
-            Files.writeString(path, format(), StandardCharsets.UTF_8);
+            String updated = document.insert(missing);
+            if (original == null) {
+                if (path.getParent() != null) Files.createDirectories(path.getParent());
+                Files.writeString(path, updated, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+            } else {
+                replaceWithBackup(path.toRealPath(), original, updated);
+            }
         } catch (IOException error) {
-            LogUtils.getLogger().error("Failed to write config {}", path, error);
+            LogUtils.getLogger().error("Could not add missing settings to {}", path, error);
         }
     }
 
-    private String format() {
-        StringBuilder out = new StringBuilder();
-        String currentSection = "";
-        for (Entry<?> entry : entries) {
-            if (!entry.section.equals(currentSection)) {
-                if (!out.isEmpty()) out.append('\n');
-                currentSection = entry.section;
-                if (!currentSection.isEmpty()) {
-                    out.append('[').append(currentSection).append("]\n");
-                }
+    private static void replaceWithBackup(Path path, String original, String updated) throws IOException {
+        Path temp = Files.createTempFile(path.getParent(), path.getFileName().toString() + ".", ".tmp");
+        try {
+            Files.writeString(temp, updated, StandardCharsets.UTF_8);
+            if (!Files.readString(path, StandardCharsets.UTF_8).equals(original)) {
+                throw new IOException("Configuration changed while loading");
             }
-            if (entry.comment != null && !entry.comment.isBlank()) {
-                for (String line : entry.comment.split("\n")) {
-                    out.append("# ").append(line).append('\n');
-                }
+            Path backup = path.resolveSibling(path.getFileName() + ".bak");
+            for (int i = 1; Files.exists(backup); i++) {
+                backup = path.resolveSibling(path.getFileName() + ".bak." + i);
             }
-            out.append(entry.key).append(" = ").append(entry.formatValue()).append('\n');
+            Files.copy(path, backup);
+            Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
         }
-        return out.toString();
     }
 
-    static Map<String, String> parse(String content) {
-        Map<String, String> result = new LinkedHashMap<>();
+    // Keep the source text verbatim. Offsets are measured before stripping comments or joining arrays.
+    private record Document(String source, Map<String, String> values, Map<String, Integer> ends,
+                            boolean safeToExtend) {
+        String insert(Map<String, List<Entry<?>>> missing) {
+            String newline = source.contains("\r\n") ? "\r\n" : "\n";
+            StringBuilder out = new StringBuilder();
+            int cursor = 0;
+            for (var section : ends.entrySet()) {
+                int end = section.getValue();
+                out.append(source, cursor, end);
+                cursor = end;
+                var additions = missing.remove(section.getKey());
+                if (additions != null) appendEntries(out, additions, newline);
+            }
+            for (var section : missing.entrySet()) {
+                if (!out.isEmpty()) out.append(newline);
+                out.append('[').append(section.getKey()).append(']').append(newline);
+                appendEntries(out, section.getValue(), newline);
+            }
+            return out.toString();
+        }
+
+        private static void appendEntries(StringBuilder out, List<Entry<?>> additions, String newline) {
+            if (!out.isEmpty() && out.charAt(out.length() - 1) != '\n') out.append(newline);
+            for (Entry<?> entry : additions) {
+                if (entry.comment != null && !entry.comment.isBlank()) {
+                    for (String line : entry.comment.split("\n")) out.append("# ").append(line).append(newline);
+                }
+                out.append(entry.key).append(" = ").append(entry.formatValue()).append(newline);
+            }
+        }
+    }
+
+    private static Document parse(String content) {
+        Map<String, String> values = new LinkedHashMap<>();
+        Map<String, Integer> ends = new LinkedHashMap<>();
         String section = "";
-        String[] lines = content.replace("\r\n", "\n").replace('\r', '\n').split("\n");
+        boolean safe = true;
+        int offset = content.startsWith("\uFEFF") ? 1 : 0;
+        String[] lines = content.substring(offset).split("(?<=\n)|(?<=\r)(?!\n)");
         for (int i = 0; i < lines.length; i++) {
+            int start = offset;
+            offset += lines[i].length();
             String line = stripComment(lines[i]).trim();
             if (line.isEmpty()) continue;
+            // Never guess insertion points in unsupported TOML syntax or incomplete files.
+            if (line.contains("\"\"\"") || line.contains("'''")) safe = false;
             if (line.startsWith("[") && line.endsWith("]")) {
+                if (ends.put(section, start) != null) safe = false;
                 section = line.substring(1, line.length() - 1).trim();
+                if (!section.matches("[A-Za-z0-9_.-]+")) safe = false;
                 continue;
             }
             int eq = line.indexOf('=');
-            if (eq <= 0) continue;
+            if (eq <= 0) {
+                safe = false;
+                continue;
+            }
             String key = line.substring(0, eq).trim();
             String value = line.substring(eq + 1).trim();
+            if (!key.matches("[A-Za-z0-9_-]+") || value.isEmpty()) safe = false;
             if (value.startsWith("[") && !hasMatchingBracket(value)) {
                 StringBuilder multi = new StringBuilder(value);
                 while (i + 1 < lines.length && !hasMatchingBracket(multi.toString())) {
-                    i++;
+                    offset += lines[++i].length();
                     String next = stripComment(lines[i]).trim();
                     if (!next.isEmpty()) multi.append(' ').append(next);
                 }
                 value = multi.toString();
+                if (!hasMatchingBracket(value)) safe = false;
             }
             String fullKey = section.isEmpty() ? key : section + "." + key;
-            result.put(fullKey, value);
+            if (values.put(fullKey, value) != null) safe = false;
         }
-        return result;
+        if (ends.put(section, content.length()) != null) safe = false;
+        return new Document(content, values, ends, safe);
     }
 
     private static String stripComment(String line) {
